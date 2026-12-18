@@ -61,7 +61,6 @@
         </div>
         <div id="conversation-toolbar" class="conversation-toolbar hidden">
           <div class="conversation-toolbar__info">
-            <p><span class="material-symbols-outlined">info</span> A IA usa as mensagens desta conversa para manter o contexto.</p>
             <p id="context-usage" class="context-usage hidden"></p>
           </div>
           <button type="button" id="new-conversation-btn" class="btn btn--ghost btn--small">
@@ -290,18 +289,8 @@
           <div class="token-usage__stat">
             <span class="token-usage__stat-label">Disponíveis na janela</span>
             <strong id="token-usage-available" class="token-usage__stat-value">—</strong>
+            <span id="token-usage-percent" class="token-usage__stat-hint hidden"></span>
           </div>
-        </div>
-        <div
-          id="token-usage-bar"
-          class="token-usage__bar"
-          role="progressbar"
-          aria-label="Percentual da janela de entrada do modelo usada"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow="0"
-        >
-          <div id="token-usage-bar-fill" class="token-usage__bar-fill"></div>
         </div>
         <p id="token-usage-note" class="token-usage__note"></p>
         <div id="model-usage-stats" class="token-usage__stats hidden">
