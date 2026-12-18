@@ -14,7 +14,7 @@ class Config:
     """Configurações carregadas do ambiente."""
 
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     # Modelos que o usuário pode escolher na interface. A chave é o nome do
     # modelo enviado à API do Gemini; o valor é o rótulo exibido na aba de

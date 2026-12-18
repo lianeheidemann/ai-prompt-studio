@@ -33,6 +33,7 @@ const el = {
   modelTokensLabel: document.getElementById("model-tokens-label"),
   modelTokensValue: document.getElementById("model-tokens-value"),
   modelUsageLabel: document.getElementById("model-usage-label"),
+  tokenUsageModel: document.getElementById("token-usage-model"),
   modelUsageValue: document.getElementById("model-usage-value"),
   modelUsageNote: document.getElementById("model-usage-note"),
   conversationToolbar: document.getElementById("conversation-toolbar"),
@@ -68,6 +69,7 @@ const el = {
   tokenUsageBarFill: document.getElementById("token-usage-bar-fill"),
   tokenUsageNote: document.getElementById("token-usage-note"),
   tokenUsageGlobal: document.getElementById("token-usage-global"),
+  tokenUsageHelp: document.getElementById("token-usage-help"),
   errorCard: document.getElementById("error-card"),
   errorMessage: document.getElementById("error-message"),
   errorActions: document.getElementById("error-actions"),
@@ -90,6 +92,7 @@ function init() {
   loadLocalState();
   setupModes();
   setupModelSelector();
+  setupTokenUsageHelp();
   setupThemeToggle();
   setupChips();
   setupTaskFieldControls();
@@ -135,6 +138,16 @@ function applyTheme(theme, button) {
 
 /* Seleção de modelo */
 
+function setupTokenUsageHelp() {
+  if (!el.tokenUsageHelp) return;
+  // A explicação da contagem só aparece quando a pessoa pede.
+  el.tokenUsageHelp.addEventListener("click", () => {
+    const open = el.tokenUsageGlobal.classList.toggle("hidden") === false;
+    el.tokenUsageHelp.setAttribute("aria-expanded", String(open));
+    el.tokenUsageHelp.classList.toggle("token-usage__help--active", open);
+  });
+}
+
 function setupModelSelector() {
   const activeOption = el.modelOptions.find((option) => option.classList.contains("model-option--active"));
   const storedModel = readStoredModel();
@@ -164,6 +177,9 @@ function applySelectedModel() {
     option.classList.toggle("model-option--active", active);
     option.setAttribute("aria-checked", String(active));
   });
+  // O nome do modelo aparece só no título do cartão de uso de tokens.
+  const activeOption = el.modelOptions.find((option) => option.dataset.model === state.selectedModel);
+  if (el.tokenUsageModel) el.tokenUsageModel.textContent = activeOption ? activeOption.textContent.trim() : "";
 }
 
 function readStoredModel() {
@@ -204,14 +220,13 @@ function renderModelUsage() {
   const requestsNear = requestLimit > 0 && usage.requests_used >= requestLimit * 0.8;
   const tokensNear = tokenLimit > 0 && usage.tokens_used >= tokenLimit * 0.8;
 
-  el.modelUsageLabel.textContent = `Solicitações hoje · ${usage.label}`;
+  el.modelUsageLabel.textContent = "Solicitações hoje";
   el.modelUsageValue.textContent = formatUsage(usage.requests_used, requestLimit);
-  el.modelTokensLabel.textContent = `Tokens hoje · ${usage.label}`;
+  el.modelTokensLabel.textContent = "Tokens hoje";
   el.modelTokensValue.textContent = formatUsage(usage.tokens_used, tokenLimit);
   el.modelUsageStat.classList.toggle("token-usage__stat--warning", requestsNear || usage.limit_reached);
   el.modelTokensStat.classList.toggle("token-usage__stat--warning", tokensNear);
   el.modelUsageStats.classList.remove("hidden");
-  el.tokenUsageGlobal.classList.remove("hidden");
   el.tokenUsageCard.classList.remove("hidden");
 
   const note = modelUsageNote(usage, requestsNear, tokensNear);
