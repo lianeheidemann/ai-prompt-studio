@@ -32,8 +32,21 @@
 
 Um ambiente web leve para tarefas assistidas por IA com o Google Gemini. A interface está disponível somente em português (pt-BR).
 
-<img width="49%" alt="Interface no tema escuro" src="./assets/interface/interface-dark.jpg">
-<img width="49%" alt="Interface no tema claro" src="./assets/interface/interface-light.jpg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/interface/interface-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/interface/interface-light.jpg">
+  <img width="100%" alt="Interface do AI Prompt Studio" src="./assets/interface/interface-light.jpg">
+</picture>
+
+<details>
+<summary>Ver a interface no outro tema</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/interface/interface-light.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/interface/interface-dark.jpg">
+  <img width="100%" alt="Interface do AI Prompt Studio no outro tema" src="./assets/interface/interface-dark.jpg">
+</picture>
+</details>
 
 ## Funcionalidades
 

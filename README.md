@@ -18,8 +18,21 @@
 
 A lightweight web workspace for AI-assisted tasks with Google Gemini. The interface is in Portuguese (pt-BR) only.
 
-<img width="49%" alt="Interface in dark theme" src="./assets/interface/interface-dark.jpg">
-<img width="49%" alt="Interface in light theme" src="./assets/interface/interface-light.jpg">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/interface/interface-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/interface/interface-light.jpg">
+  <img width="100%" alt="AI Prompt Studio interface" src="./assets/interface/interface-light.jpg">
+</picture>
+
+<details>
+<summary>See the interface in the other theme</summary>
+<br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/interface/interface-light.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/interface/interface-dark.jpg">
+  <img width="100%" alt="AI Prompt Studio interface in the other theme" src="./assets/interface/interface-dark.jpg">
+</picture>
+</details>
 
 ## Features
 
