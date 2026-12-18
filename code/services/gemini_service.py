@@ -45,7 +45,7 @@ CATEGORIES = {
     },
     "analisar": {
         "label": "Analisar",
-        "icon": "insights",
+        "icon": "query_stats",
         "temperature": 0.4,
         "max_output_tokens": 8192,
         "thinking": "default",
@@ -73,7 +73,7 @@ CATEGORIES = {
     },
     "melhorar_texto": {
         "label": "Melhorar texto",
-        "icon": "auto_awesome",
+        "icon": "edit_note",
         "temperature": 0.6,
         "max_output_tokens": 4096,
         "thinking": "low",

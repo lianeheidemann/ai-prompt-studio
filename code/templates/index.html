@@ -158,7 +158,7 @@
           <div id="analisar-fields" class="task-fields hidden" data-task-fields="analisar">
             <div class="field-group">
               <label for="analysis-focus-select" class="field-group__label">
-                <span class="material-symbols-outlined">insights</span>
+                <span class="material-symbols-outlined">query_stats</span>
                 Foco da análise <span class="field-group__optional">(opcional)</span>
               </label>
               <select id="analysis-focus-select" class="field-select">
@@ -280,6 +280,9 @@
           <button type="button" id="token-usage-help" class="token-usage__help" aria-expanded="false" aria-controls="token-usage-global" aria-label="Sobre esta contagem" title="Sobre esta contagem">
             <span class="material-symbols-outlined" aria-hidden="true">help</span>
           </button>
+          <p id="token-usage-global" class="token-usage__global hidden" role="tooltip">
+            <span id="token-usage-global-text">Contagem de hoje de todos os usuários. Zera à meia-noite do horário do Pacífico.</span>
+          </p>
         </div>
         <div class="token-usage__stats">
           <div class="token-usage__stat">
@@ -291,6 +294,17 @@
             <strong id="token-usage-available" class="token-usage__stat-value">—</strong>
             <span id="token-usage-percent" class="token-usage__stat-hint hidden"></span>
           </div>
+        </div>
+        <div
+          id="token-usage-bar"
+          class="token-usage__bar"
+          role="progressbar"
+          aria-label="Percentual da janela de entrada do modelo já consumido"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div id="token-usage-bar-fill" class="token-usage__bar-fill"></div>
         </div>
         <p id="token-usage-note" class="token-usage__note"></p>
         <div id="model-usage-stats" class="token-usage__stats hidden">
@@ -304,10 +318,6 @@
           </div>
         </div>
         <p id="model-usage-note" class="token-usage__note hidden"></p>
-        <p id="token-usage-global" class="token-usage__global hidden">
-          <span class="material-symbols-outlined" aria-hidden="true">public</span>
-          <span id="token-usage-global-text">Contagem de hoje de todos os usuários. Zera à meia-noite do horário do Pacífico.</span>
-        </p>
       </section>
 
       <aside class="history" id="history-panel" aria-label="Suas conversas recentes">
