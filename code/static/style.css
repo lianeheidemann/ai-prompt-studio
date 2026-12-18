@@ -433,23 +433,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.token-usage__bar {
-  height: 4px;
-  overflow: hidden;
-  border-radius: 799.2px;
-  background: var(--surface-2);
+.token-usage__stat-hint {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-.token-usage__bar-fill {
-  height: 100%;
-  width: 0%;
-  background: var(--bar-color);
-  border-radius: 799.2px;
-  transition: width 0.25s ease, background-color 0.25s ease;
-}
-
-.token-usage__bar-fill--warning {
-  background: var(--warning);
+.token-usage__stat-hint--warning {
+  color: var(--warning);
+  font-weight: 500;
 }
 
 .token-usage__note {

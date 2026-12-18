@@ -65,8 +65,7 @@ const el = {
   tokenUsageCard: document.getElementById("token-usage-card"),
   tokenUsageSpent: document.getElementById("token-usage-spent"),
   tokenUsageAvailable: document.getElementById("token-usage-available"),
-  tokenUsageBar: document.getElementById("token-usage-bar"),
-  tokenUsageBarFill: document.getElementById("token-usage-bar-fill"),
+  tokenUsagePercent: document.getElementById("token-usage-percent"),
   tokenUsageNote: document.getElementById("token-usage-note"),
   tokenUsageGlobal: document.getElementById("token-usage-global"),
   tokenUsageHelp: document.getElementById("token-usage-help"),
@@ -370,11 +369,10 @@ function renderSelectedModelTokenCard() {
   if (!entry) {
     el.tokenUsageSpent.textContent = "—";
     el.tokenUsageAvailable.textContent = "—";
-    el.tokenUsageBarFill.style.width = "0%";
-    el.tokenUsageBarFill.classList.remove("token-usage__bar-fill--warning");
-    el.tokenUsageBar.setAttribute("aria-valuenow", "0");
+    el.tokenUsagePercent.textContent = "";
+    el.tokenUsagePercent.classList.add("hidden");
     el.tokenUsageNote.textContent = "Nenhuma mensagem enviada com este modelo ainda.";
-    el.tokenUsageNote.classList.remove("token-usage__note--warning");
+    el.tokenUsageNote.classList.remove("token-usage__note--warning", "hidden");
     return;
   }
   updateTokenUsageCard(entry);
@@ -393,14 +391,17 @@ function updateTokenUsageCard(entry) {
 
   el.tokenUsageSpent.textContent = entry.tokens_spent.toLocaleString("pt-BR");
   el.tokenUsageAvailable.textContent = entry.tokens_available.toLocaleString("pt-BR");
-  el.tokenUsageBarFill.style.width = `${percentUsedRounded}%`;
-  el.tokenUsageBarFill.classList.toggle("token-usage__bar-fill--warning", nearLimit);
-  el.tokenUsageBar.setAttribute("aria-valuenow", String(percentUsedRounded));
   const percentLabel = formatPercent(percentUsedExact);
+  // O percentual fica dentro do quadro "Disponíveis na janela"; a nota só aparece como aviso.
+  el.tokenUsagePercent.textContent = `${percentLabel} usado`;
+  el.tokenUsagePercent.title = `${percentLabel} da janela de entrada do modelo usada nesta mensagem`;
+  el.tokenUsagePercent.classList.toggle("token-usage__stat-hint--warning", nearLimit);
+  el.tokenUsagePercent.classList.remove("hidden");
   el.tokenUsageNote.textContent = nearLimit
-    ? `${percentLabel} da janela de entrada do modelo foi usada nesta mensagem. Considere iniciar uma nova conversa.`
-    : `${percentLabel} da janela de entrada do modelo usada nesta mensagem.`;
+    ? `Esta conversa já usou ${percentLabel} da janela de entrada do modelo. Considere iniciar uma nova conversa.`
+    : "";
   el.tokenUsageNote.classList.toggle("token-usage__note--warning", nearLimit);
+  el.tokenUsageNote.classList.toggle("hidden", !nearLimit);
   el.tokenUsageCard.classList.remove("hidden");
 }
 
