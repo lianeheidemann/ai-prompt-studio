@@ -385,8 +385,9 @@ function renderSelectedModelTokenCard() {
     el.tokenUsagePercent.textContent = "";
     el.tokenUsagePercent.classList.add("hidden");
     setTokenUsageBar(0, false);
-    el.tokenUsageNote.textContent = "Nenhuma mensagem enviada com este modelo ainda.";
-    el.tokenUsageNote.classList.remove("token-usage__note--warning", "hidden");
+    el.tokenUsageNote.textContent = "";
+    el.tokenUsageNote.classList.remove("token-usage__note--warning");
+    el.tokenUsageNote.classList.add("hidden");
     return;
   }
   updateTokenUsageCard(entry);
