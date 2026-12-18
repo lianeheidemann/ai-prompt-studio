@@ -142,10 +142,21 @@ function applyTheme(theme, button) {
 function setupTokenUsageHelp() {
   if (!el.tokenUsageHelp) return;
   // A explicação da contagem só aparece quando a pessoa pede.
-  el.tokenUsageHelp.addEventListener("click", () => {
-    const open = el.tokenUsageGlobal.classList.toggle("hidden") === false;
+  const setOpen = (open) => {
+    el.tokenUsageGlobal.classList.toggle("hidden", !open);
     el.tokenUsageHelp.setAttribute("aria-expanded", String(open));
     el.tokenUsageHelp.classList.toggle("token-usage__help--active", open);
+  };
+  el.tokenUsageHelp.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setOpen(el.tokenUsageGlobal.classList.contains("hidden"));
+  });
+  // Fecha a janelinha ao clicar fora dela ou apertar Esc.
+  document.addEventListener("click", (event) => {
+    if (!el.tokenUsageGlobal.contains(event.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setOpen(false);
   });
 }
 
