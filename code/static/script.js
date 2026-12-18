@@ -66,6 +66,8 @@ const el = {
   tokenUsageSpent: document.getElementById("token-usage-spent"),
   tokenUsageAvailable: document.getElementById("token-usage-available"),
   tokenUsagePercent: document.getElementById("token-usage-percent"),
+  tokenUsageBar: document.getElementById("token-usage-bar"),
+  tokenUsageBarFill: document.getElementById("token-usage-bar-fill"),
   tokenUsageNote: document.getElementById("token-usage-note"),
   tokenUsageGlobal: document.getElementById("token-usage-global"),
   tokenUsageHelp: document.getElementById("token-usage-help"),
@@ -371,11 +373,23 @@ function renderSelectedModelTokenCard() {
     el.tokenUsageAvailable.textContent = "—";
     el.tokenUsagePercent.textContent = "";
     el.tokenUsagePercent.classList.add("hidden");
+    setTokenUsageBar(0, false);
     el.tokenUsageNote.textContent = "Nenhuma mensagem enviada com este modelo ainda.";
     el.tokenUsageNote.classList.remove("token-usage__note--warning", "hidden");
     return;
   }
   updateTokenUsageCard(entry);
+}
+
+// A barra mostra quanto da janela de entrada já foi consumido. Um mínimo visível
+// evita que um uso pequeno (ex.: <0,01%) pareça uma barra vazia.
+function setTokenUsageBar(percentExact, nearLimit) {
+  const percent = Math.max(0, Math.min(100, percentExact));
+  const width = percent > 0 ? Math.max(percent, 2) : 0;
+  el.tokenUsageBarFill.style.width = `${width}%`;
+  el.tokenUsageBarFill.classList.toggle("token-usage__bar-fill--warning", nearLimit);
+  el.tokenUsageBar.setAttribute("aria-valuenow", String(Math.round(percent * 100) / 100));
+  el.tokenUsageBar.title = percent > 0 ? `${formatPercent(percent)} da janela consumido` : "";
 }
 
 function updateTokenUsageCard(entry) {
@@ -397,6 +411,7 @@ function updateTokenUsageCard(entry) {
   el.tokenUsagePercent.title = `${percentLabel} da janela de entrada do modelo usada nesta mensagem`;
   el.tokenUsagePercent.classList.toggle("token-usage__stat-hint--warning", nearLimit);
   el.tokenUsagePercent.classList.remove("hidden");
+  setTokenUsageBar(percentUsedExact, nearLimit);
   el.tokenUsageNote.textContent = nearLimit
     ? `Esta conversa já usou ${percentLabel} da janela de entrada do modelo. Considere iniciar uma nova conversa.`
     : "";

@@ -436,6 +436,25 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.token-usage__bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.token-usage__bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--bar-color);
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.token-usage__bar-fill--warning {
+  background: var(--warning);
+}
+
 .token-usage__stat-hint {
   margin-top: 2px;
   color: var(--text-muted);
