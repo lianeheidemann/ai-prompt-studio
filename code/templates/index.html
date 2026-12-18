@@ -18,7 +18,7 @@
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -48,7 +48,7 @@
   <main class="layout">
     <section class="composer" aria-label="Interagir com a inteligência artificial">
       <div class="card">
-        <h2 class="card__title"><span class="step-badge">1</span><span>Como você quer usar a IA?</span></h2>
+        <h2 class="card__title"><span class="step-badge">01</span><span>Como você quer usar a IA?</span></h2>
         <div class="mode-selector" role="radiogroup" aria-label="Modo de interação">
           <button type="button" class="mode-option mode-option--active" data-mode="task" role="radio" aria-checked="true">
             <span class="material-symbols-outlined">task_alt</span>
@@ -72,7 +72,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card__title"><span class="step-badge">2</span><span>O que você quer fazer?</span></h2>
+        <h2 class="card__title"><span class="step-badge">02</span><span>O que você quer fazer?</span></h2>
         <div class="chips" id="category-chips" role="radiogroup" aria-label="Categorias de prompt">
           {% for key, meta in categories.items() %}
           <button
@@ -93,7 +93,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card__title"><span class="step-badge">3</span><span>Como posso ajudar?</span></h2>
+        <h2 class="card__title"><span class="step-badge">03</span><span>Como posso ajudar?</span></h2>
 
         <div id="task-fields-container">
           <div id="resumir-fields" class="task-fields hidden" data-task-fields="resumir">

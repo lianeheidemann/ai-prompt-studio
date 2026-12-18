@@ -220,28 +220,48 @@ function renderModelUsage() {
   el.modelUsageNote.classList.toggle("token-usage__note--warning", Boolean(note));
 }
 
+function formatRetryTime(isoString) {
+  const target = new Date(isoString);
+  if (Number.isNaN(target.getTime())) return "";
+  const now = new Date();
+  const seconds = Math.max(1, Math.ceil((target - now) / 1000));
+  if (seconds < 60) return `em ${seconds} ${seconds === 1 ? "segundo" : "segundos"}`;
+  if (seconds < 120) return "em 1 minuto";
+  if (seconds < 3600) return `em ${Math.ceil(seconds / 60)} minutos`;
+
+  const time = target.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDiff = Math.round((startOfDay(target) - startOfDay(now)) / 86400000);
+  if (dayDiff === 0) return `hoje às ${time}`;
+  if (dayDiff === 1) return `amanhã às ${time}`;
+  const day = target.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return `em ${day} às ${time}`;
+}
+
 function formatUsage(used, limit) {
   const usedLabel = (used || 0).toLocaleString("pt-BR");
   return limit > 0 ? `${usedLabel} / ${limit.toLocaleString("pt-BR")}` : usedLabel;
 }
 
 function modelUsageNote(usage, requestsNear, tokensNear) {
+  const resetLabel = usage.resets_at ? formatRetryTime(usage.resets_at) : "";
+  const resetText = resetLabel ? ` Libera ${resetLabel}.` : "";
   if (usage.daily_limit_reached) {
-    return "Limite diário deste modelo atingido. Troque de modelo ou tente novamente amanhã.";
+    return `Limite diário deste modelo atingido.${resetText} Enquanto isso, use o outro modelo.`;
   }
   if (usage.limit_reached) {
     // O próprio Google avisou (erro 429) qual cota deste modelo estourou.
     const quotaId = usage.quota_id?.toLowerCase() || "";
     if (quotaId.includes("minute")) {
-      return `Limite de ${usage.quota_limit} solicitações por minuto deste modelo atingido agora. Aguarde cerca de 1 minuto ou troque de modelo.`;
+      return `Limite de ${usage.quota_limit} solicitações por minuto deste modelo atingido agora. Libera em cerca de 1 minuto; enquanto isso, use o outro modelo.`;
     }
     if (quotaId.includes("day")) {
-      return `Limite diário do Google para este modelo atingido (${usage.quota_limit} solicitações). Troque de modelo ou aguarde o próximo dia.`;
+      return `Limite diário do Google para este modelo atingido (${usage.quota_limit} solicitações).${resetText} Enquanto isso, use o outro modelo.`;
     }
     return "Limite de solicitações deste modelo atingido. Troque de modelo ou aguarde alguns instantes.";
   }
   if (requestsNear || tokensNear) {
-    return "Este modelo já usou mais de 80% do limite de hoje.";
+    return `Este modelo já usou mais de 80% do limite de hoje.${resetLabel ? ` O limite renova ${resetLabel}.` : ""}`;
   }
   return "";
 }
@@ -708,6 +728,7 @@ async function handleSubmit() {
     if (!response.ok) {
       const requestError = new Error(data.error || errorMessageForStatus(response.status));
       requestError.code = data.code;
+      requestError.retryAt = typeof data.retry_at === "string" ? data.retry_at : null;
       throw requestError;
     }
 
@@ -737,7 +758,7 @@ async function handleSubmit() {
     const message = error instanceof TypeError
       ? "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente."
       : error.message;
-    showError(message || "Não foi possível concluir a solicitação.", { code: error.code });
+    showError(message || "Não foi possível concluir a solicitação.", { code: error.code, retryAt: error.retryAt });
   } finally {
     setLoading(false);
     loadModelUsage();
@@ -851,8 +872,18 @@ function showResponse(entry) {
   el.responseCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function showError(message, { code } = {}) {
+function showError(message, { code, retryAt } = {}) {
   el.errorMessage.textContent = message;
+  const retryLabel = retryAt ? formatRetryTime(retryAt) : "";
+  const retryText = retryLabel
+    ? `Você pode voltar a usar ${retryLabel}.`
+    : (code === "ai_quota_exceeded" ? "Tente novamente em alguns instantes ou troque de modelo." : "");
+  if (retryText) {
+    const retryLine = document.createElement("strong");
+    retryLine.className = "error-card__retry";
+    retryLine.textContent = retryText;
+    el.errorMessage.append(" ", retryLine);
+  }
   el.errorActions.replaceChildren();
   if (code === "context_too_large") {
     const button = document.createElement("button");

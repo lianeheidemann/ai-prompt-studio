@@ -1,5 +1,6 @@
 """Testes do contrato HTTP e do serviço de IA sem chamadas externas."""
 
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -89,6 +90,58 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(limited.status_code, 429)
         self.assertEqual(limited.get_json()["code"], "rate_limit_exceeded")
         self.assertIn("Retry-After", limited.headers)
+        retry_at = datetime.fromisoformat(limited.get_json()["retry_at"].replace("Z", "+00:00"))
+        seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        self.assertTrue(0 < seconds <= 61, seconds)
+
+    def test_next_quota_reset_is_pacific_midnight(self):
+        with patch.object(webapp, "_quota_day", return_value=date(2026, 12, 18)):
+            reset = webapp._next_quota_reset()
+        # 19/12 00:00 em Los Angeles (PST, UTC-8) = 19/12 08:00 UTC.
+        self.assertEqual(reset, datetime(2026, 12, 19, 8, 0, tzinfo=timezone.utc))
+
+    def _assert_retry_at_next_reset(self, response):
+        with patch.object(webapp, "_quota_day", return_value=date(2026, 12, 18)):
+            expected = webapp._next_quota_reset()
+        self.assertEqual(response.get_json()["retry_at"], "2026-12-19T08:00:00Z")
+        self.assertEqual(expected, datetime(2026, 12, 19, 8, 0, tzinfo=timezone.utc))
+        self.assertIn("Retry-After", response.headers)
+
+    @patch.object(webapp, "_quota_day", return_value=date(2026, 12, 18))
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
+    def test_daily_limits_tell_when_they_reset(self, _mocked_generate, _mocked_day):
+        webapp.app.config["MODEL_DAILY_LIMITS"]["gemini-3.6-flash"]["requests"] = 1
+        payload = {"prompt": "Oi", "category": "resumir", "model": "gemini-3.6-flash"}
+        self.client.post("/api/generate", json=payload)
+        model_blocked = self.client.post("/api/generate", json=payload)
+        self.assertEqual(model_blocked.get_json()["code"], "model_daily_limit_reached")
+        self._assert_retry_at_next_reset(model_blocked)
+
+        webapp.app.config["DAILY_REQUEST_BUDGET"] = 1
+        budget_blocked = self.client.post("/api/generate", json={**payload, "model": "gemini-3.5-flash-lite"})
+        self.assertEqual(budget_blocked.get_json()["code"], "daily_budget_exceeded")
+        self._assert_retry_at_next_reset(budget_blocked)
+        self.assertEqual(self._usage("gemini-3.6-flash")["resets_at"], "2026-12-19T08:00:00Z")
+
+    def test_google_quota_errors_tell_when_they_reset(self):
+        cases = [
+            ("GenerateRequestsPerMinutePerProjectPerModel", lambda at: 0 < (at - datetime.now(timezone.utc)).total_seconds() <= 61),
+            ("GenerateRequestsPerDayPerProjectPerModel", lambda at: at == datetime(2026, 12, 19, 8, 0, tzinfo=timezone.utc)),
+        ]
+        for quota_id, check in cases:
+            error = gemini_service.GeminiServiceError(
+                "cota", code="ai_quota_exceeded", status_code=503, quota_id=quota_id, quota_limit=20,
+            )
+            with patch.object(webapp, "generate_response", side_effect=error), \
+                    patch.object(webapp, "_quota_day", return_value=date(2026, 12, 18)):
+                data = self.client.post("/api/generate", json={"prompt": "Oi", "category": "resumir"}).get_json()
+            retry_at = datetime.fromisoformat(data["retry_at"].replace("Z", "+00:00"))
+            self.assertTrue(check(retry_at), (quota_id, retry_at))
+
+        unknown = gemini_service.GeminiServiceError("cota", code="ai_quota_exceeded", status_code=503)
+        with patch.object(webapp, "generate_response", side_effect=unknown):
+            data = self.client.post("/api/generate", json={"prompt": "Oi", "category": "resumir"}).get_json()
+        self.assertNotIn("retry_at", data)
 
     def test_translation_requires_a_valid_target_language(self):
         missing = self.client.post("/api/generate", json={
