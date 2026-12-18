@@ -85,6 +85,7 @@ function init() {
   loadLocalState();
   setupModes();
   setupModelSelector();
+  setupThemeToggle();
   setupChips();
   setupTaskFieldControls();
   setupPromptInput();
@@ -95,6 +96,35 @@ function init() {
   renderHistory();
   loadGlobalTokenUsage();
   loadModelUsage();
+}
+
+/* Tema claro/escuro */
+
+const THEME_KEY = "aiPromptStudio.theme.v1";
+
+function setupThemeToggle() {
+  const button = document.getElementById("theme-toggle");
+  if (!button) return;
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light", button);
+  button.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(next, button);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Sem acesso ao localStorage: o tema vale só para esta sessão.
+    }
+  });
+}
+
+function applyTheme(theme, button) {
+  const dark = theme === "dark";
+  document.documentElement.dataset.theme = theme;
+  button.setAttribute("aria-pressed", String(dark));
+  const label = dark ? "Usar tema claro" : "Usar tema escuro";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.querySelector(".material-symbols-outlined").textContent = dark ? "light_mode" : "dark_mode";
 }
 
 /* Seleção de modelo */

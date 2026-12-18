@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Estúdio de prompts com tarefas especializadas e conversas com IA.">
   <title>AI Prompt Studio</title>
+  <script>
+    // Aplica o tema antes da pintura para não piscar o tema claro.
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem("aiPromptStudio.theme.v1"); } catch (e) {}
+      if (theme !== "dark" && theme !== "light") {
+        theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -26,19 +37,10 @@
         <p class="topbar__subtitle">Crie, refine e converse com inteligência artificial</p>
       </div>
       </div>
-      <div class="model-selector" id="model-selector" role="radiogroup" aria-label="Modelo de IA">
-        {% for key, label in models.items() %}
-        <button
-          type="button"
-          class="model-option{% if key == default_model %} model-option--active{% endif %}"
-          data-model="{{ key }}"
-          role="radio"
-          aria-checked="{{ 'true' if key == default_model else 'false' }}"
-        >
-          <span class="material-symbols-outlined">auto_awesome</span>
-          {{ label }}
-        </button>
-        {% endfor %}
+      <div class="topbar__actions">
+      <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false" aria-label="Usar tema escuro" title="Usar tema escuro">
+        <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
+      </button>
       </div>
     </div>
   </header>
@@ -237,7 +239,20 @@
           maxlength="{{ max_prompt_length }}"
         ></textarea>
         <div class="composer__footer">
-          <span class="char-count"><span id="char-count">0</span> / {{ max_prompt_length }} caracteres</span>
+          <div class="composer__meta">
+            <span class="char-count"><span id="char-count">0</span> / {{ max_prompt_length }} caracteres</span>
+            <div class="model-selector" id="model-selector" role="radiogroup" aria-label="Modelo de IA">
+              {% for key, label in models.items() %}
+              <button
+                type="button"
+                class="model-option{% if key == default_model %} model-option--active{% endif %}"
+                data-model="{{ key }}"
+                role="radio"
+                aria-checked="{{ 'true' if key == default_model else 'false' }}"
+              >{{ label }}</button>
+              {% endfor %}
+            </div>
+          </div>
           <button type="button" id="submit-btn" class="btn btn--primary">
             <span class="material-symbols-outlined">send</span>
             Gerar resposta
