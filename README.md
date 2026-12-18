@@ -18,8 +18,8 @@
 
 A lightweight web workspace for AI-assisted tasks with Google Gemini. The interface is in Portuguese (pt-BR) only.
 
-<img width="80%" alt="Desktop demo" src="./assets/interface/demonstration-desktop-v3.gif?v=3">
-<img width="18%" alt="Mobile demo" src="./assets/interface/demonstration-mobile-v3.gif?v=3">
+<img width="49%" alt="Interface in dark theme" src="./assets/interface/interface-dark.jpg">
+<img width="49%" alt="Interface in light theme" src="./assets/interface/interface-light.jpg">
 
 ## Features
 
