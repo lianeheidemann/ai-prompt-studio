@@ -39,7 +39,7 @@ Um ambiente web leve para tarefas assistidas por IA com o Google Gemini. A inter
 
 - **Seis fluxos**: resumir, traduzir, analisar, gerar código, melhorar texto e gerar ideias.
 - **Dois modos**: tarefa única ou conversa contínua, que mantém o contexto.
-- **Dois modelos**: Gemini 3.5 Flash ou Gemini Flash Lite.
+- **Dois modelos**: Gemini 3.6 Flash ou Gemini 3.5 Flash-Lite.
 - **Painel de tokens**: mostra os tokens gastos em cada mensagem e o total de todos os usuários.
 - **Histórico privado**: fica só no navegador, com exportação em JSON. O servidor não guarda mensagens.
 - **Limites de custo e abuso**: teto de saída por fluxo, raciocínio reduzido em tarefas simples, limite de solicitações por IP e teto diário opcional.

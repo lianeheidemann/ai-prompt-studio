@@ -25,7 +25,7 @@ A lightweight web workspace for AI-assisted tasks with Google Gemini. The interf
 
 - **Six workflows**: summarize, translate, analyze, generate code, improve text, and brainstorm ideas.
 - **Two modes**: a single task, or a continuous conversation that keeps context.
-- **Two models**: Gemini 3.5 Flash or Gemini Flash Lite.
+- **Two models**: Gemini 3.6 Flash or Gemini 3.5 Flash-Lite.
 - **Token panel**: shows the tokens spent on each message and the total across all users.
 - **Private history**: stored only in the browser, with JSON export. The server keeps no messages.
 - **Cost and abuse limits**: output caps per workflow, lighter reasoning for simple tasks, rate limiting per IP, and an optional daily budget.
