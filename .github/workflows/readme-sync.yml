@@ -14,18 +14,47 @@ permissions:
   pull-requests: write
   id-token: write
 
+# Uma execução por vez: pushes seguidos não abrem PRs duplicados nem gastam
+# tokens em paralelo. A execução mais nova substitui a que estava rodando.
+concurrency:
+  group: readme-sync
+  cancel-in-progress: true
+
 jobs:
   update-readme:
-    if: github.event.workflow_run.conclusion == 'success'
+    # Só pushes de código na main. Evita rodar Claude em reexecuções manuais
+    # e no merge do próprio PR de sincronização (que dispararia o laço de novo).
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      !contains(github.event.workflow_run.head_commit.message, 'readme-sync/') &&
+      !contains(github.event.workflow_run.head_commit.message, 'docs: sync README with latest changes')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 0
+          fetch-depth: 2
+
+      - name: Check whether code changed
+        id: changes
+        run: |
+          # Commits só de documentação, imagens ou metadados não mudam o que o
+          # README descreve: pula o Claude e não gasta tokens.
+          changed="$(git diff --name-only HEAD~1 HEAD)"
+          echo "Arquivos alterados:"
+          echo "$changed"
+          relevant="$(echo "$changed" | grep -Ev '(\.md$|^assets/|^docs/|^LICENSE$|^\.gitattributes$|^\.gitignore$)' || true)"
+          if [ -n "$relevant" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "Nenhuma mudança de código; sincronização ignorada."
+          fi
 
       - name: Update README with Claude
+        if: steps.changes.outputs.relevant == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -33,7 +62,9 @@ jobs:
             REPO: ${{ github.repository }}
             COMMIT: ${{ github.event.workflow_run.head_sha }}
 
-            Run `git diff HEAD~1 HEAD` to see what this push to main changed.
+            Run `git diff --stat HEAD~1 HEAD`, then
+            `git diff HEAD~1 HEAD -- . ':!*.md' ':!assets' ':!docs'` to see
+            what this push to main changed. Read only the files you need.
 
             If the change affects anything documented in README.md or
             README.pt-BR.md (features, setup/install steps, environment
@@ -59,6 +90,7 @@ jobs:
 
           claude_args: |
             --allowedTools "Read,Write,Edit,Bash(git:*),Bash(gh:*)"
-            --max-turns 30
+            --model claude-sonnet-5-5
+            --max-turns 15
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

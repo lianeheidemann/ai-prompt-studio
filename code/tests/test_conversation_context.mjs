@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildConversationContext, estimateContextUsage } from "../static/conversationContext.js";
+import { buildConversationContext, estimateContextUsage, latestTurnExceedsLimit } from "../static/conversationContext.js";
 
 const LIMITS = { maxContextMessages: 4, maxContextChars: 1000 };
 
@@ -65,10 +65,23 @@ test("estimateContextUsage reports messages/chars that will actually be sent", (
     entry({ prompt: "c".repeat(40), answer: "d".repeat(40) }),
   ];
   const usage = estimateContextUsage(history, "c1", { maxContextMessages: 10, maxContextChars: 80 });
-  assert.deepEqual(usage, { messages: 2, maxMessages: 10, chars: 80, maxChars: 80 });
+  assert.deepEqual(usage, { messages: 2, maxMessages: 10, chars: 80, maxChars: 80, overflow: false });
 });
 
 test("estimateContextUsage is zero for an empty or unrelated history", () => {
   const usage = estimateContextUsage([], "c1", LIMITS);
-  assert.deepEqual(usage, { messages: 0, maxMessages: LIMITS.maxContextMessages, chars: 0, maxChars: LIMITS.maxContextChars });
+  assert.deepEqual(usage, { messages: 0, maxMessages: LIMITS.maxContextMessages, chars: 0, maxChars: LIMITS.maxContextChars, overflow: false });
+});
+
+test("flags overflow when the latest turn alone exceeds the char limit", () => {
+  const history = [entry({ prompt: "a".repeat(60), answer: "b".repeat(60) })];
+  const limits = { maxContextMessages: 10, maxContextChars: 100 };
+  assert.deepEqual(buildConversationContext(history, "c1", limits), []);
+  assert.equal(latestTurnExceedsLimit(history, "c1", limits), true);
+  assert.equal(estimateContextUsage(history, "c1", limits).overflow, true);
+});
+
+test("does not flag overflow for other conversations", () => {
+  const history = [entry({ prompt: "a".repeat(60), answer: "b".repeat(60), conversationId: "other" })];
+  assert.equal(latestTurnExceedsLimit(history, "c1", { maxContextChars: 100 }), false);
 });

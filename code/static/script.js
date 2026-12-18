@@ -1,6 +1,6 @@
 /** Front-end stateless: histórico local, conversa contextual e renderização segura. */
 
-import { buildConversationContext, estimateContextUsage } from "./conversationContext.js";
+import { buildConversationContext, estimateContextUsage, latestTurnExceedsLimit } from "./conversationContext.js";
 
 const STORAGE_KEY = "aiPromptStudio.history.v1";
 const CONVERSATION_KEY = "aiPromptStudio.currentConversation.v1";
@@ -8,6 +8,7 @@ const MODEL_KEY = "aiPromptStudio.selectedModel.v1";
 const MAX_HISTORY_ITEMS = Number(document.body.dataset.maxHistoryItems) || 50;
 const MAX_CONTEXT_MESSAGES = Number(document.body.dataset.maxContextMessages) || 12;
 const MAX_CONTEXT_CHARS = Number(document.body.dataset.maxContextChars) || 30000;
+const MAX_PROMPT_LENGTH = Number(document.body.dataset.maxPromptLength) || 10000;
 
 const state = {
   selectedCategory: null,
@@ -258,9 +259,12 @@ function updateContextUsageIndicator() {
     maxContextMessages: MAX_CONTEXT_MESSAGES,
     maxContextChars: MAX_CONTEXT_CHARS,
   });
-  const nearLimit = usage.messages >= usage.maxMessages * 0.8 || usage.chars >= usage.maxChars * 0.8;
-  el.contextUsage.textContent =
-    `${usage.messages}/${usage.maxMessages} mensagens · ${formatCompactNumber(usage.chars)}/${formatCompactNumber(usage.maxChars)} caracteres`;
+  const nearLimit = usage.overflow
+    || usage.messages >= usage.maxMessages * 0.8
+    || usage.chars >= usage.maxChars * 0.8;
+  el.contextUsage.textContent = usage.overflow
+    ? "A última resposta é grande demais para o contexto. Inicie uma nova conversa."
+    : `${usage.messages}/${usage.maxMessages} mensagens · ${formatCompactNumber(usage.chars)}/${formatCompactNumber(usage.maxChars)} caracteres`;
   el.contextUsage.classList.remove("hidden");
   el.contextUsage.classList.toggle("context-usage--warning", nearLimit);
 }
@@ -274,8 +278,10 @@ function updateTokenUsageCard(entry) {
   if (typeof entry.tokens_spent !== "number" || typeof entry.tokens_available !== "number") {
     return;
   }
-  const limit = entry.tokens_spent + entry.tokens_available;
-  const percentUsedExact = limit > 0 ? Math.min(100, (entry.tokens_spent / limit) * 100) : 0;
+  // "Disponíveis" é medido contra a entrada enviada (instruções + contexto + pergunta).
+  const inputTokens = typeof entry.tokens_prompt === "number" ? entry.tokens_prompt : entry.tokens_spent;
+  const limit = inputTokens + entry.tokens_available;
+  const percentUsedExact = limit > 0 ? Math.min(100, (inputTokens / limit) * 100) : 0;
   const percentUsedRounded = Math.round(percentUsedExact);
   const nearLimit = percentUsedRounded >= 80;
 
@@ -286,8 +292,8 @@ function updateTokenUsageCard(entry) {
   el.tokenUsageBar.setAttribute("aria-valuenow", String(percentUsedRounded));
   const percentLabel = formatPercent(percentUsedExact);
   el.tokenUsageNote.textContent = nearLimit
-    ? `${percentLabel} do limite de contexto já foi usado. Considere iniciar uma nova conversa.`
-    : `${percentLabel} do limite de contexto usado até agora.`;
+    ? `${percentLabel} da janela de entrada do modelo foi usada nesta mensagem. Considere iniciar uma nova conversa.`
+    : `${percentLabel} da janela de entrada do modelo usada nesta mensagem.`;
   el.tokenUsageNote.classList.toggle("token-usage__note--warning", nearLimit);
   el.tokenUsageCard.classList.remove("hidden");
 }
@@ -459,6 +465,8 @@ function normalizeEntry(value) {
     tokens_spent: typeof value.tokens_spent === "number" ? value.tokens_spent : null,
     tokens_prompt: typeof value.tokens_prompt === "number" ? value.tokens_prompt : null,
     tokens_completion: typeof value.tokens_completion === "number" ? value.tokens_completion : null,
+    tokens_thinking: typeof value.tokens_thinking === "number" ? value.tokens_thinking : null,
+    truncated: value.truncated === true,
     tokens_available: typeof value.tokens_available === "number" ? value.tokens_available : null,
   };
 }
@@ -590,6 +598,21 @@ async function handleSubmit() {
 
   const category = state.selectedCategory;
   const augmentedPrompt = buildTaskFieldsPrefix(category) + prompt;
+  if (augmentedPrompt.length > MAX_PROMPT_LENGTH) {
+    // As opções escolhidas são enviadas junto com o texto e contam no limite.
+    const excess = augmentedPrompt.length - MAX_PROMPT_LENGTH;
+    showError(`Com as opções escolhidas, o texto passa do limite em ${excess} caracteres. Encurte o texto.`);
+    return;
+  }
+  const limits = { maxContextMessages: MAX_CONTEXT_MESSAGES, maxContextChars: MAX_CONTEXT_CHARS };
+  if (state.mode === "conversation" && latestTurnExceedsLimit(state.history, state.currentConversationId, limits)) {
+    // Sem isso o contexto iria vazio e a IA responderia sem lembrar da conversa.
+    showError(
+      "A última resposta desta conversa é grande demais para ser enviada como contexto. Inicie uma nova conversa.",
+      { code: "context_too_large" },
+    );
+    return;
+  }
 
   setLoading(true);
   try {
@@ -601,10 +624,7 @@ async function handleSubmit() {
       target_language: targetLanguage,
       mode: state.mode,
       context: state.mode === "conversation"
-        ? buildConversationContext(state.history, state.currentConversationId, {
-            maxContextMessages: MAX_CONTEXT_MESSAGES,
-            maxContextChars: MAX_CONTEXT_CHARS,
-          })
+        ? buildConversationContext(state.history, state.currentConversationId, limits)
         : [],
     };
     const response = await fetch("/api/generate", {
@@ -735,11 +755,17 @@ function appendTokenConsumptionNote(container, entry) {
   const note = document.createElement("p");
   note.className = "token-consumption-note";
   const hasBreakdown = typeof entry.tokens_prompt === "number" && typeof entry.tokens_completion === "number";
+  const thinking = typeof entry.tokens_thinking === "number" && entry.tokens_thinking > 0
+    ? ` · raciocínio: ${entry.tokens_thinking.toLocaleString("pt-BR")}`
+    : "";
   note.textContent = hasBreakdown
     ? `[Tokens Consumidos: ${entry.tokens_spent.toLocaleString("pt-BR")} `
       + `(entrada + instruções: ${entry.tokens_prompt.toLocaleString("pt-BR")} · `
-      + `resposta: ${entry.tokens_completion.toLocaleString("pt-BR")})]`
+      + `resposta: ${entry.tokens_completion.toLocaleString("pt-BR")}${thinking})]`
     : `[Tokens Consumidos: ${entry.tokens_spent.toLocaleString("pt-BR")}]`;
+  if (entry.truncated) {
+    note.textContent += " A resposta foi interrompida no limite de tamanho.";
+  }
   container.appendChild(note);
 }
 

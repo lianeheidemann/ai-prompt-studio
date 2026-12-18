@@ -4,7 +4,7 @@
     {
       "name": "ai-prompt-studio",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["app.py"],
+      "runtimeArgs": ["code/app.py"],
       "port": 5000
     }
   ]

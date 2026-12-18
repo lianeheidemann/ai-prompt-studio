@@ -4,7 +4,10 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app
+    # Timeout acima de GEMINI_TIMEOUT_SECONDS: o gunicorn não mata uma chamada
+    # que o Gemini já está processando (e cobrando). Threads evitam que uma
+    # resposta lenta trave os demais usuários no único worker do plano free.
+    startCommand: gunicorn --chdir code app:app --timeout 90 --threads 4
     healthCheckPath: /
     envVars:
       - key: GEMINI_API_KEY
@@ -13,3 +16,9 @@ services:
         value: gemini-3.5-flash
       - key: FLASK_DEBUG
         value: "False"
+      # O Render fica na frente do app como proxy: sem isso, todos os
+      # usuários dividem o mesmo limite de solicitações por IP.
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: GEMINI_TIMEOUT_SECONDS
+        value: "60"

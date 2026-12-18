@@ -30,5 +30,17 @@ export function estimateContextUsage(history, currentConversationId, limits) {
     maxMessages: limits.maxContextMessages,
     chars,
     maxChars: limits.maxContextChars,
+    overflow: latestTurnExceedsLimit(history, currentConversationId, limits),
   };
+}
+
+/**
+ * A conversa tem mensagens, mas nem a mais recente cabe no limite de caracteres:
+ * o contexto seria enviado vazio e a IA perderia a continuidade sem aviso.
+ */
+export function latestTurnExceedsLimit(history, currentConversationId, { maxContextChars }) {
+  const latest = history.find((entry) =>
+    entry.mode === "conversation" && entry.conversation_id === currentConversationId
+  );
+  return Boolean(latest) && latest.prompt.length + latest.answer.length > maxContextChars;
 }

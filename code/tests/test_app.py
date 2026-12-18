@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from google.genai import errors, types
+
 import app as webapp
 from services import gemini_service
 from services.gemini_service import GenerationResult
@@ -23,8 +25,11 @@ class AppTestCase(unittest.TestCase):
             RATE_LIMIT_REQUESTS=100,
             RATE_LIMIT_WINDOW_SECONDS=60,
             GEMINI_MAX_CONTEXT_TOKENS=1000,
+            DAILY_REQUEST_BUDGET=0,
+            DAILY_TOKEN_BUDGET=0,
         )
         webapp._rate_limit_entries.clear()
+        webapp._daily_budget.update(day=None, requests=0, tokens=0)
         self.client = webapp.app.test_client()
 
     def test_page_and_asset_are_available(self):
@@ -235,7 +240,8 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(data["tokens_spent"], 150)
         self.assertEqual(data["tokens_prompt"], 100)
         self.assertEqual(data["tokens_completion"], 50)
-        self.assertEqual(data["tokens_available"], 850)
+        # Disponível na janela de entrada: 1000 - 100 tokens de entrada.
+        self.assertEqual(data["tokens_available"], 900)
 
     @patch.object(
         webapp,
@@ -259,8 +265,141 @@ class AppTestCase(unittest.TestCase):
         self.assertIsNone(data["tokens_completion"])
         self.assertIsNone(data["tokens_available"])
 
+    @patch.object(
+        webapp,
+        "generate_response",
+        return_value=GenerationResult(
+            answer="Resposta", prompt_tokens=10, completion_tokens=5, total_tokens=40, thinking_tokens=25,
+        ),
+    )
+    def test_generate_returns_thinking_tokens(self, _mocked_generate):
+        data = self.client.post("/api/generate", json={"prompt": "Oi", "category": "resumir"}).get_json()
+        self.assertEqual(data["tokens_thinking"], 25)
+        self.assertFalse(data["truncated"])
+
+    def test_tokens_billed_on_empty_response_are_counted(self):
+        before = webapp._global_tokens_spent
+        error = gemini_service.GeminiServiceError(
+            "vazio", code="ai_empty_response", status_code=502, total_tokens=77,
+        )
+        with patch.object(webapp, "generate_response", side_effect=error):
+            response = self.client.post("/api/generate", json={"prompt": "Oi", "category": "resumir"})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(webapp._global_tokens_spent, before + 77)
+        self.assertEqual(webapp._daily_budget["tokens"], 77)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
+    def test_daily_token_budget_blocks_before_calling_the_model(self, mocked_generate):
+        webapp.app.config["DAILY_TOKEN_BUDGET"] = 50
+        payload = {"prompt": "Oi", "category": "resumir"}
+        self.assertEqual(self.client.post("/api/generate", json=payload).status_code, 200)
+        blocked = self.client.post("/api/generate", json=payload)
+        self.assertEqual(blocked.status_code, 503)
+        self.assertEqual(blocked.get_json()["code"], "daily_budget_exceeded")
+        self.assertEqual(mocked_generate.call_count, 1)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta"))
+    def test_daily_request_budget_blocks_before_calling_the_model(self, mocked_generate):
+        webapp.app.config["DAILY_REQUEST_BUDGET"] = 1
+        payload = {"prompt": "Oi", "category": "resumir"}
+        self.assertEqual(self.client.post("/api/generate", json=payload).status_code, 200)
+        self.assertEqual(self.client.post("/api/generate", json=payload).get_json()["code"], "daily_budget_exceeded")
+        self.assertEqual(mocked_generate.call_count, 1)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta"))
+    def test_proxy_fix_gives_each_forwarded_ip_its_own_bucket(self, _mocked_generate):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        original = webapp.app.wsgi_app
+        webapp.app.wsgi_app = ProxyFix(original, x_for=1)
+        try:
+            webapp.app.config["RATE_LIMIT_REQUESTS"] = 1
+            payload = {"prompt": "Oi", "category": "resumir"}
+            first = self.client.post("/api/generate", json=payload, headers={"X-Forwarded-For": "1.1.1.1"})
+            other = self.client.post("/api/generate", json=payload, headers={"X-Forwarded-For": "2.2.2.2"})
+            again = self.client.post("/api/generate", json=payload, headers={"X-Forwarded-For": "1.1.1.1"})
+        finally:
+            webapp.app.wsgi_app = original
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(other.status_code, 200)
+        self.assertEqual(again.status_code, 429)
+
+
+def _fake_response(text="Resposta", *, finish_reason="STOP", thoughts=None, total=None):
+    usage = SimpleNamespace(
+        prompt_token_count=10, candidates_token_count=5, thoughts_token_count=thoughts, total_token_count=total,
+    )
+    candidate = SimpleNamespace(finish_reason=SimpleNamespace(name=finish_reason))
+    return SimpleNamespace(text=text, usage_metadata=usage, candidates=[candidate])
+
 
 class GeminiServiceTestCase(unittest.TestCase):
+    def _run(self, responses, category="resumir", model="gemini-3.5-flash", **kwargs):
+        calls = []
+        queue = list(responses)
+
+        class FakeModels:
+            def generate_content(self, **call_kwargs):
+                calls.append(call_kwargs)
+                item = queue.pop(0)
+                if isinstance(item, Exception):
+                    raise item
+                return item
+
+        fake_client = SimpleNamespace(models=FakeModels())
+        with patch.object(gemini_service, "_get_client", return_value=fake_client):
+            result = gemini_service.generate_response("Texto", category, model=model, **kwargs)
+        return result, calls
+
+    def test_output_and_thinking_limits_per_category(self):
+        _, calls = self._run([_fake_response()], category="traduzir", target_language="Inglês")
+        config = calls[0]["config"]
+        self.assertEqual(config.max_output_tokens, gemini_service.CATEGORIES["traduzir"]["max_output_tokens"])
+        self.assertEqual(config.thinking_config.thinking_level, types.ThinkingLevel.LOW)
+
+        _, calls = self._run([_fake_response()], category="gerar_codigo")
+        self.assertEqual(calls[0]["config"].max_output_tokens, gemini_service.CATEGORIES["gerar_codigo"]["max_output_tokens"])
+        self.assertIsNone(calls[0]["config"].thinking_config)
+
+    def test_older_models_use_thinking_budget(self):
+        _, calls = self._run([_fake_response()], model="gemini-flash-lite-latest")
+        self.assertEqual(calls[0]["config"].thinking_config.thinking_budget, 0)
+
+    def test_global_output_cap_wins_when_lower(self):
+        with patch.object(gemini_service.Config, "GEMINI_MAX_OUTPUT_TOKENS", 100):
+            _, calls = self._run([_fake_response()], category="gerar_codigo")
+        self.assertEqual(calls[0]["config"].max_output_tokens, 100)
+
+    def test_rejected_thinking_config_retries_once_without_it(self):
+        rejected = errors.ClientError(400, {"error": {"code": 400, "message": "thinking_level is not supported", "status": "INVALID_ARGUMENT"}})
+        result, calls = self._run([rejected, _fake_response()])
+        self.assertEqual(len(calls), 2)
+        self.assertIsNotNone(calls[0]["config"].thinking_config)
+        self.assertIsNone(calls[1]["config"].thinking_config)
+        self.assertEqual(result.answer, "Resposta")
+
+    def test_thinking_tokens_and_truncation_are_reported(self):
+        result, _ = self._run([_fake_response(finish_reason="MAX_TOKENS", thoughts=30, total=45)])
+        self.assertEqual(result.thinking_tokens, 30)
+        self.assertTrue(result.truncated)
+
+    def test_empty_response_carries_billed_tokens(self):
+        with self.assertRaises(gemini_service.GeminiServiceError) as raised:
+            self._run([_fake_response(text="", finish_reason="MAX_TOKENS", thoughts=40, total=50)])
+        self.assertEqual(raised.exception.code, "ai_empty_response")
+        self.assertEqual(raised.exception.total_tokens, 50)
+
+    def test_quota_error_reads_structured_details(self):
+        quota = errors.ClientError(429, {"error": {
+            "code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED",
+            "details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel", "quotaValue": "20"}]}],
+        }})
+        with self.assertRaises(gemini_service.GeminiServiceError) as raised:
+            self._run([quota])
+        self.assertEqual(raised.exception.code, "ai_quota_exceeded")
+        self.assertEqual(raised.exception.quota_id, "GenerateRequestsPerDayPerProjectPerModel")
+        self.assertEqual(raised.exception.quota_limit, 20)
+
     def test_category_temperature_and_context_roles(self):
         calls = []
 

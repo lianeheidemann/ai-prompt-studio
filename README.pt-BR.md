@@ -3,8 +3,13 @@
 
   <h1>
     AI Prompt Studio<br>
-    <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-6366f1?style=flat-square&amp;logo=git&amp;logoColor=white">
   </h1>
+
+
+ <img width="180" src="assets/badge/in-development-animated-v3.svg"><br>
+ <img width="450" src="assets/badge/ia-prompt-studio-badges-v5.png">
+ <img src="assets/github-animated-divider-v3.svg" width="100%" alt="Animated divider">
+
 <div></div>
   <p>
     <a href="https://github.com/lianeheidemann/ai-prompt-studio/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/lianeheidemann/ai-prompt-studio/actions/workflows/tests.yml/badge.svg"></a>
@@ -21,150 +26,83 @@
   </p>
 </div>
 
+[English](README.md) · [Português (Brasil)](README.pt-BR.md)
+
 **Demonstração:** [ai-prompt-studio-av25.onrender.com](https://ai-prompt-studio-av25.onrender.com)
 
-Um ambiente web leve para tarefas assistidas por inteligência artificial com o Google Gemini. Conta com seis fluxos de trabalho especializados, conversas contextuais e histórico armazenado localmente no navegador.
+Um ambiente web leve para tarefas assistidas por IA com o Google Gemini. A interface está disponível somente em português (pt-BR).
 
-> **Observação:** a interface e todas as mensagens estão disponíveis somente em português (pt-BR), sem seletor de idioma.
+<img width="80%" alt="Demonstração no computador" src="./assets/interface/demonstration-desktop-v3.gif?v=3">
+<img width="18%" alt="Demonstração no celular" src="./assets/interface/demonstration-mobile-v3.gif?v=3">
 
 ## Funcionalidades
 
-- **6 fluxos de trabalho especializados**: resumir, traduzir, explicar código, gerar código, melhorar prompts e criar ideias
-- **Dois modos de uso**: tarefa única ou conversa contínua com reconhecimento de contexto
-- **Histórico privado**: todos os dados são armazenados localmente no navegador, sem armazenamento no servidor
-- **Design responsivo**: funciona de forma fluida em computadores e dispositivos móveis
-- **Segurança**: Markdown sanitizado, limites de tamanho das requisições e limitação de solicitações por endereço IP
+- **Seis fluxos**: resumir, traduzir, analisar, gerar código, melhorar texto e gerar ideias.
+- **Dois modos**: tarefa única ou conversa contínua, que mantém o contexto.
+- **Dois modelos**: Gemini 3.5 Flash ou Gemini Flash Lite.
+- **Painel de tokens**: mostra os tokens gastos em cada mensagem e o total de todos os usuários.
+- **Histórico privado**: fica só no navegador, com exportação em JSON. O servidor não guarda mensagens.
+- **Limites de custo e abuso**: teto de saída por fluxo, raciocínio reduzido em tarefas simples, limite de solicitações por IP e teto diário opcional.
 
-## Início rápido
+## Rodar localmente
 
-### Pré-requisitos
+Requer Python 3.10+ e uma [chave da API do Gemini](https://ai.google.dev/).
 
-- Python 3.10+
-- Chave da API do Google Gemini
+```bash
+git clone https://github.com/lianeheidemann/ai-prompt-studio.git
+cd ai-prompt-studio
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cp .env.example .env             # Windows: Copy-Item .env.example .env
+```
 
-### Configuração
+Preencha `GEMINI_API_KEY` no `.env`, rode `python code/app.py` e abra http://127.0.0.1:5000.
 
-1. **Clone e configure o projeto**
+## Publicar no Render
 
-   ```bash
-   git clone https://github.com/lianeheidemann/ai-prompt-studio.git
-   cd ai-prompt-studio
-   python -m venv .venv
-   ```
+No [Render Dashboard](https://dashboard.render.com/), escolha **New > Blueprint**, conecte este repositório e informe `GEMINI_API_KEY` quando solicitado. O `render.yaml` já configura o servidor e o proxy. Cada push na branch conectada publica de novo.
 
-   macOS/Linux:
+## Configuração
 
-   ```bash
-   source .venv/bin/activate
-   ```
+Todas as variáveis estão comentadas no `.env.example`. As principais:
 
-   Windows (terminal integrado do VS Code — PowerShell):
+| Variável | Padrão | Finalidade |
+|---|---|---|
+| `GEMINI_API_KEY` | — | Chave da API do Gemini (obrigatória) |
+| `GEMINI_MODEL` | gemini-3.5-flash | Modelo padrão; precisa ser um dos dois oferecidos |
+| `GEMINI_MAX_OUTPUT_TOKENS` | 0 | Teto global de tokens por resposta; 0 mantém o teto de cada fluxo |
+| `GEMINI_REDUCE_THINKING` | True | Raciocínio reduzido nos fluxos simples |
+| `GEMINI_TIMEOUT_SECONDS` | 60 | Tempo máximo por chamada ao Gemini |
+| `DAILY_REQUEST_BUDGET` / `DAILY_TOKEN_BUDGET` | 0 | Teto diário somando todos os usuários; 0 desativa |
+| `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | 10 / 60 | Solicitações permitidas por IP em cada intervalo |
+| `TRUSTED_PROXY_COUNT` | 0 | Proxies na frente do app (1 no Render) |
+| `MAX_PROMPT_LENGTH` | 10000 | Máximo de caracteres por mensagem |
+| `MAX_CONTEXT_MESSAGES` / `MAX_CONTEXT_CHARS` | 12 / 30000 | Contexto da conversa enviado ao modelo |
 
-   ```powershell
-   .venv\Scripts\Activate.ps1
-   ```
+Contadores e limites ficam em memória e zeram quando o servidor reinicia.
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+## Estrutura
 
-2. **Adicione as variáveis de ambiente**
-
-   ```bash
-   # Crie um arquivo .env na raiz do projeto
-   GEMINI_API_KEY=sua_chave_da_api
-   GEMINI_MODEL=gemini-3.5-flash
-   ```
-
-   > **Limites de uso da API Gemini:** As cotas e os limites de requisições variam conforme o modelo e o nível de uso. Consulte a [documentação oficial de limites da API Gemini](https://ai.google.dev/gemini-api/docs/rate-limits) para verificar os limites atuais de requisições e tokens antes de selecionar ou alterar `GEMINI_MODEL`.
-
-3. **Execute a aplicação**
-
-   ```bash
-   python app.py
-   ```
-
-   Abra `http://127.0.0.1:5000` no navegador.
-
-## Publicação no Render
-
-O arquivo `render.yaml` permite criar o serviço diretamente no Render:
-
-1. Acesse o [Render Dashboard](https://dashboard.render.com/) e escolha **New > Blueprint**.
-2. Conecte este repositório e confirme a configuração encontrada.
-3. Informe `GEMINI_API_KEY` quando solicitado. O valor é secreto e não deve ser salvo no repositório.
-4. Conclua a criação e aguarde o endereço público `onrender.com`.
-
-Cada novo push para a branch conectada inicia uma nova publicação automaticamente.
+| Caminho | Conteúdo |
+|---|---|
+| `code/app.py` | Rotas Flask, validação e limites |
+| `code/config.py` | Configurações lidas do ambiente |
+| `code/services/gemini_service.py` | Integração com o Gemini |
+| `code/templates/`, `code/static/` | Interface e lógica do navegador |
+| `code/tests/` | Testes em Python e JavaScript |
+| `code/scripts/` | Ferramenta manual que mede tokens da conversa com a API real |
+| `assets/` | Imagens usadas pelo app e por este README |
+| `AGENTS.md` | Regras para agentes de IA, incluindo regras fixas de gasto de tokens |
 
 ## Testes
 
 ```bash
-python -m unittest discover -s tests -v
-node --check static/script.js
-node --check static/conversationContext.js
-node --test tests/*.mjs
+cd code && python -m unittest discover -s tests -v && cd ..
+node --test code/tests/*.mjs
 ```
 
-### Medindo o consumo de tokens da conversa
-
-`scripts/measure_conversation_tokens.py` mede o consumo real de tokens do
-modo "Conversa contínua" em alguns tamanhos de conversa, usando
-`client.models.count_tokens` (não gera conteúdo, então é barato, mas ainda
-exige uma `GEMINI_API_KEY` válida e faz chamadas reais à API — não faz parte
-da suíte de testes automatizada):
-
-```bash
-python scripts/measure_conversation_tokens.py
-```
-
-## Tecnologias utilizadas
-
-- **Backend**: Python 3.10+, Flask 3 e Google Gen AI SDK
-- **Frontend**: HTML, CSS e JavaScript, sem frameworks
-- **Utilitários**: Mistune para Markdown e Bleach para sanitização
-
-## Arquitetura
-
-| Arquivo                      | Finalidade                                        |
-| ---------------------------- | ------------------------------------------------- |
-| `app.py`                     | Rotas Flask, validação e limitação de requisições |
-| `config.py`                  | Configurações baseadas em variáveis de ambiente   |
-| `services/gemini_service.py` | Integração com a API do Gemini                    |
-| `templates/index.html`       | Interface da aplicação                            |
-| `static/`                    | Estilos e lógica executada no navegador           |
-
-## Configuração
-
-As configurações são definidas por variáveis de ambiente no arquivo `config.py`:
-
-| Variável                    | Valor padrão | Finalidade                                               |
-| --------------------------- | -----------: | -------------------------------------------------------- |
-| `MAX_PROMPT_LENGTH`         |        10000 | Número máximo de caracteres por entrada                  |
-| `MAX_CONTEXT_MESSAGES`      |           12 | Quantidade de mensagens mantidas no contexto da conversa |
-| `MAX_CONTEXT_CHARS`         |        30000 | Limite de caracteres do contexto enviado ao modelo        |
-| `GEMINI_MAX_CONTEXT_TOKENS` |       1000000 | Janela de contexto do modelo usada para estimar "tokens disponíveis" na interface |
-| `MAX_REQUEST_BYTES`         |        65536 | Tamanho máximo do corpo da requisição aceito pelo Flask   |
-| `MAX_HISTORY_ITEMS`         |           50 | Limite de itens no histórico do navegador                |
-| `RATE_LIMIT_REQUESTS`       |           10 | Número máximo de requisições por intervalo               |
-| `RATE_LIMIT_WINDOW_SECONDS` |           60 | Duração do intervalo de limitação, em segundos           |
-
-## Privacidade
-
-- Os prompts e as respostas **nunca são armazenados** no servidor
-- Todo o histórico permanece apenas no `localStorage` do navegador
-- As requisições são validadas e sanitizadas antes do processamento
-- A limitação de requisições ajuda a impedir abusos originados de um único endereço IP
-
-## Interface
-
-#### Desktop 
-
-<img width="80%" alt="" src="./assets/interface/demonstration-desktop-v3.gif?v=3">
-
-#### Mobile
-
-<img width="30%" alt="" src="./assets/interface/demonstration-mobile-v3.gif?v=3">
+Os testes simulam todas as chamadas ao Gemini. Testes novos devem fazer o mesmo, porque o CI roda com uma chave real.
 
 ---
 

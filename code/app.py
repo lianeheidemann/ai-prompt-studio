@@ -1,7 +1,7 @@
 """Rotas HTTP stateless do AI Prompt Studio."""
 
 from collections import defaultdict, deque
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import logging
 import math
 from pathlib import Path
@@ -12,6 +12,7 @@ from uuid import uuid4
 import bleach
 from flask import Flask, jsonify, render_template, request, send_from_directory
 import mistune
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
 from services.gemini_service import CATEGORIES, DEFAULT_CATEGORY, GeminiServiceError, generate_response
@@ -19,8 +20,13 @@ from services.gemini_service import CATEGORIES, DEFAULT_CATEGORY, GeminiServiceE
 logger = logging.getLogger(__name__)
 app = Flask(__name__)
 app.config.from_object(Config)
+if Config.TRUSTED_PROXY_COUNT > 0:
+    # Atrás de um proxy (Render), remote_addr seria o IP do proxy e todos os
+    # usuários dividiriam o mesmo limite. Confia só no número de saltos informado.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=Config.TRUSTED_PROXY_COUNT)
 
-ASSETS_DIRECTORY = Path(app.root_path) / "assets"
+# As imagens ficam na raiz do repositório (também usadas pelos READMEs).
+ASSETS_DIRECTORY = Path(app.root_path).parent / "assets"
 MARKDOWN = mistune.create_markdown(escape=True, plugins=["strikethrough", "table"])
 ALLOWED_MARKDOWN_TAGS = {
     "a", "blockquote", "br", "code", "del", "em", "h1", "h2", "h3", "h4",
@@ -30,6 +36,7 @@ ALLOWED_MARKDOWN_TAGS = {
 
 _rate_limit_entries: dict[str, deque[float]] = defaultdict(deque)
 _rate_limit_lock = Lock()
+_RATE_LIMIT_SWEEP_THRESHOLD = 1000
 
 # Contador de tokens consumidos por todos os usuários desde que o processo
 # subiu. Em memória (zera ao reiniciar o servidor) e não persiste entre
@@ -44,6 +51,42 @@ def _add_global_tokens(amount: int) -> int:
     with _global_tokens_lock:
         _global_tokens_spent += amount
         return _global_tokens_spent
+
+
+# Teto diário global (opcional) para que uma chave pública não seja drenada.
+# Em memória e por processo, como os contadores acima.
+_daily_budget_lock = Lock()
+_daily_budget = {"day": None, "requests": 0, "tokens": 0}
+
+
+def _reset_daily_budget_if_needed() -> None:
+    today = date.today()
+    if _daily_budget["day"] != today:
+        _daily_budget.update(day=today, requests=0, tokens=0)
+
+
+def _reserve_daily_request() -> bool:
+    """Reserva uma solicitação no teto diário; False quando o teto foi atingido."""
+    request_budget = int(app.config["DAILY_REQUEST_BUDGET"])
+    token_budget = int(app.config["DAILY_TOKEN_BUDGET"])
+    with _daily_budget_lock:
+        _reset_daily_budget_if_needed()
+        if request_budget > 0 and _daily_budget["requests"] >= request_budget:
+            return False
+        if token_budget > 0 and _daily_budget["tokens"] >= token_budget:
+            return False
+        _daily_budget["requests"] += 1
+        return True
+
+
+def _record_tokens(amount: int | None) -> int | None:
+    """Soma tokens cobrados ao contador global e ao teto diário."""
+    if amount is None:
+        return None
+    with _daily_budget_lock:
+        _reset_daily_budget_if_needed()
+        _daily_budget["tokens"] += amount
+    return _add_global_tokens(amount)
 
 
 # Uso por modelo desde que o processo subiu: quantas solicitações tiveram
@@ -131,6 +174,10 @@ def _check_rate_limit() -> int | None:
     now = time.monotonic()
 
     with _rate_limit_lock:
+        if len(_rate_limit_entries) > _RATE_LIMIT_SWEEP_THRESHOLD:
+            # Remove IPs sem tentativas dentro da janela para a memória não crescer sem fim.
+            for key in [k for k, v in _rate_limit_entries.items() if not v or v[-1] <= now - window]:
+                del _rate_limit_entries[key]
         entries = _rate_limit_entries[client_key]
         while entries and entries[0] <= now - window:
             entries.popleft()
@@ -268,6 +315,13 @@ def generate():
         if language_error:
             return language_error
 
+    if not _reserve_daily_request():
+        return _error(
+            "O limite diário de uso do serviço de IA foi atingido. Tente novamente amanhã.",
+            "daily_budget_exceeded",
+            503,
+        )
+
     try:
         result = generate_response(
             prompt=prompt,
@@ -280,6 +334,8 @@ def generate():
     except GeminiServiceError as exc:
         if exc.code == "ai_quota_exceeded":
             _record_model_quota_hit(model, exc.quota_id, exc.quota_limit)
+        # Tokens cobrados sem resposta utilizável também entram na conta.
+        _record_tokens(exc.total_tokens)
         return _error(exc.public_message, exc.code, exc.status_code)
     except Exception:
         logger.exception("Erro inesperado ao gerar resposta")
@@ -287,13 +343,13 @@ def generate():
 
     _record_model_success(model)
 
+    # Espaço restante na janela de entrada do modelo, a partir do tamanho real
+    # do que foi enviado (instruções + contexto + pergunta). Não é cota.
     tokens_available = (
-        max(int(app.config["GEMINI_MAX_CONTEXT_TOKENS"]) - result.total_tokens, 0)
-        if result.total_tokens is not None else None
+        max(int(app.config["GEMINI_MAX_CONTEXT_TOKENS"]) - result.prompt_tokens, 0)
+        if result.prompt_tokens is not None else None
     )
-    global_tokens_spent = (
-        _add_global_tokens(result.total_tokens) if result.total_tokens is not None else None
-    )
+    global_tokens_spent = _record_tokens(result.total_tokens)
 
     return jsonify({
         "id": str(uuid4()),
@@ -309,6 +365,8 @@ def generate():
         "tokens_spent": result.total_tokens,
         "tokens_prompt": result.prompt_tokens,
         "tokens_completion": result.completion_tokens,
+        "tokens_thinking": result.thinking_tokens,
+        "truncated": result.truncated,
         "tokens_available": tokens_available,
         "global_tokens_spent": global_tokens_spent,
         "model": model,

@@ -29,14 +29,15 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run Python tests
+        working-directory: code
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_KEY_INSTITUCIONAL }}
         run: python -m unittest discover -s tests -v
 
       - name: Check JavaScript syntax
         run: |
-          node --check static/script.js
-          node --check static/conversationContext.js
+          node --check code/static/script.js
+          node --check code/static/conversationContext.js
 
       - name: Run JavaScript tests
-        run: node --test tests/*.mjs
+        run: node --test code/tests/*.mjs

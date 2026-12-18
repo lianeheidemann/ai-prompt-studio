@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from google.genai import types
 
 from config import Config
-from services.gemini_service import CATEGORIES, DEFAULT_CATEGORY, _get_client
+from services.gemini_service import DEFAULT_CATEGORY, _get_client, build_system_instruction
 
 # Cenários sintéticos: quantidade de turnos (par pergunta/resposta) simulados,
 # aproximando o tamanho de mensagens reais de uso do app.
@@ -46,7 +46,8 @@ def build_contents(turns: int) -> list[types.Content]:
 
 def main() -> None:
     client = _get_client()
-    instruction = CATEGORIES[DEFAULT_CATEGORY]["instruction"]
+    # Mesma instrução que o app envia no modo conversa (inclui idioma e continuidade).
+    instruction = build_system_instruction(DEFAULT_CATEGORY, conversation=True)
 
     print(f"{'Cenário':<45} {'Turnos':>7} {'Caracteres':>11} {'Tokens':>8}")
     print("-" * 75)
