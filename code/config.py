@@ -14,14 +14,14 @@ class Config:
     """Configurações carregadas do ambiente."""
 
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 
     # Modelos que o usuário pode escolher na interface. A chave é o nome do
     # modelo enviado à API do Gemini; o valor é o rótulo exibido na aba de
     # seleção. GEMINI_MODEL acima é o selecionado por padrão ao abrir a página.
     ALLOWED_GEMINI_MODELS: dict[str, str] = {
-        "gemini-3.5-flash": "Gemini 3.5 Flash",
-        "gemini-flash-lite-latest": "Gemini Flash Lite",
+        "gemini-3.6-flash": "Gemini 3.6 Flash",
+        "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
     }
 
     # Teto global de tokens de saída (inclui raciocínio). Cada categoria tem
