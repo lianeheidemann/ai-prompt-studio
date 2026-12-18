@@ -69,6 +69,7 @@ const el = {
   tokenUsageBarFill: document.getElementById("token-usage-bar-fill"),
   tokenUsageNote: document.getElementById("token-usage-note"),
   tokenUsageGlobal: document.getElementById("token-usage-global"),
+  tokenUsageHelp: document.getElementById("token-usage-help"),
   errorCard: document.getElementById("error-card"),
   errorMessage: document.getElementById("error-message"),
   errorActions: document.getElementById("error-actions"),
@@ -91,6 +92,7 @@ function init() {
   loadLocalState();
   setupModes();
   setupModelSelector();
+  setupTokenUsageHelp();
   setupThemeToggle();
   setupChips();
   setupTaskFieldControls();
@@ -135,6 +137,16 @@ function applyTheme(theme, button) {
 }
 
 /* Seleção de modelo */
+
+function setupTokenUsageHelp() {
+  if (!el.tokenUsageHelp) return;
+  // A explicação da contagem só aparece quando a pessoa pede.
+  el.tokenUsageHelp.addEventListener("click", () => {
+    const open = el.tokenUsageGlobal.classList.toggle("hidden") === false;
+    el.tokenUsageHelp.setAttribute("aria-expanded", String(open));
+    el.tokenUsageHelp.classList.toggle("token-usage__help--active", open);
+  });
+}
 
 function setupModelSelector() {
   const activeOption = el.modelOptions.find((option) => option.classList.contains("model-option--active"));
@@ -215,7 +227,6 @@ function renderModelUsage() {
   el.modelUsageStat.classList.toggle("token-usage__stat--warning", requestsNear || usage.limit_reached);
   el.modelTokensStat.classList.toggle("token-usage__stat--warning", tokensNear);
   el.modelUsageStats.classList.remove("hidden");
-  el.tokenUsageGlobal.classList.remove("hidden");
   el.tokenUsageCard.classList.remove("hidden");
 
   const note = modelUsageNote(usage, requestsNear, tokensNear);

@@ -368,6 +368,31 @@ body {
   letter-spacing: -0.1px;
 }
 
+.token-usage__help {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.token-usage__help:hover,
+.token-usage__help--active {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.token-usage__help .material-symbols-outlined {
+  font-size: 18px;
+}
+
 .token-usage__model {
   margin-left: 6px;
   color: var(--text-secondary);
