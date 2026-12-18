@@ -32,8 +32,8 @@
 
 Um ambiente web leve para tarefas assistidas por IA com o Google Gemini. A interface está disponível somente em português (pt-BR).
 
-<img width="80%" alt="Demonstração no computador" src="./assets/interface/demonstration-desktop-v3.gif?v=3">
-<img width="18%" alt="Demonstração no celular" src="./assets/interface/demonstration-mobile-v3.gif?v=3">
+<img width="49%" alt="Interface no tema escuro" src="./assets/interface/interface-dark.jpg">
+<img width="49%" alt="Interface no tema claro" src="./assets/interface/interface-light.jpg">
 
 ## Funcionalidades
 
