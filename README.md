@@ -61,6 +61,8 @@ All variables are listed with comments in `.env.example`. The main ones:
 | `GEMINI_REDUCE_THINKING` | True | Lighter reasoning for simple workflows |
 | `GEMINI_TIMEOUT_SECONDS` | 60 | Max time per Gemini call |
 | `DAILY_REQUEST_BUDGET` / `DAILY_TOKEN_BUDGET` | 0 | Daily cap across all users; 0 disables |
+| `GEMINI_FLASH_DAILY_REQUESTS` / `GEMINI_FLASH_DAILY_TOKENS` | 0 | Daily cap for Gemini 3.6 Flash (from your AI Studio rate limits); 0 disables |
+| `GEMINI_FLASH_LITE_DAILY_REQUESTS` / `GEMINI_FLASH_LITE_DAILY_TOKENS` | 0 | Daily cap for Gemini 3.5 Flash-Lite; 0 disables |
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | 10 / 60 | Requests allowed per IP in each window |
 | `TRUSTED_PROXY_COUNT` | 0 | Proxies in front of the app (1 on Render) |
 | `MAX_PROMPT_LENGTH` | 10000 | Max characters per message |

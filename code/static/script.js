@@ -5,6 +5,7 @@ import { buildConversationContext, estimateContextUsage, latestTurnExceedsLimit 
 const STORAGE_KEY = "aiPromptStudio.history.v1";
 const CONVERSATION_KEY = "aiPromptStudio.currentConversation.v1";
 const MODEL_KEY = "aiPromptStudio.selectedModel.v1";
+const LAST_USAGE_KEY = "aiPromptStudio.lastUsageByModel.v1";
 const MAX_HISTORY_ITEMS = Number(document.body.dataset.maxHistoryItems) || 50;
 const MAX_CONTEXT_MESSAGES = Number(document.body.dataset.maxContextMessages) || 12;
 const MAX_CONTEXT_CHARS = Number(document.body.dataset.maxContextChars) || 30000;
@@ -20,12 +21,17 @@ const state = {
   isLoading: false,
   storageBlocked: false,
   modelUsage: {},
+  lastUsageByModel: {},
 };
 
 const el = {
   modeOptions: Array.from(document.querySelectorAll(".mode-option")),
   modelOptions: Array.from(document.querySelectorAll(".model-option")),
+  modelUsageStats: document.getElementById("model-usage-stats"),
   modelUsageStat: document.getElementById("model-usage-stat"),
+  modelTokensStat: document.getElementById("model-tokens-stat"),
+  modelTokensLabel: document.getElementById("model-tokens-label"),
+  modelTokensValue: document.getElementById("model-tokens-value"),
   modelUsageLabel: document.getElementById("model-usage-label"),
   modelUsageValue: document.getElementById("model-usage-value"),
   modelUsageNote: document.getElementById("model-usage-note"),
@@ -62,7 +68,6 @@ const el = {
   tokenUsageBarFill: document.getElementById("token-usage-bar-fill"),
   tokenUsageNote: document.getElementById("token-usage-note"),
   tokenUsageGlobal: document.getElementById("token-usage-global"),
-  tokenUsageGlobalValue: document.getElementById("token-usage-global-value"),
   errorCard: document.getElementById("error-card"),
   errorMessage: document.getElementById("error-message"),
   errorActions: document.getElementById("error-actions"),
@@ -94,7 +99,8 @@ function init() {
   setupHistoryActions();
   setupHistoryToggle();
   renderHistory();
-  loadGlobalTokenUsage();
+  loadLastUsageByModel();
+  renderSelectedModelTokenCard();
   loadModelUsage();
 }
 
@@ -149,6 +155,7 @@ function selectModel(model) {
   applySelectedModel();
   persistSelectedModel();
   renderModelUsage();
+  renderSelectedModelTokenCard();
 }
 
 function applySelectedModel() {
@@ -192,62 +199,68 @@ function renderModelUsage() {
   const usage = state.modelUsage[state.selectedModel];
   if (!usage) return;
 
-  const quotaId = usage.quota_id?.toLowerCase() || "";
-  const isPerDay = quotaId.includes("day");
-  const isPerMinute = quotaId.includes("minute");
+  const requestLimit = usage.daily_request_limit || 0;
+  const tokenLimit = usage.daily_token_limit || 0;
+  const requestsNear = requestLimit > 0 && usage.requests_used >= requestLimit * 0.8;
+  const tokensNear = tokenLimit > 0 && usage.tokens_used >= tokenLimit * 0.8;
 
-  // O contador de "solicitações" só zera quando o servidor reinicia — nunca
-  // sozinho. Isso é comparável a um limite por dia (dá pra ler como "X de Y
-  // hoje"), mas não a um limite por minuto: nesse caso o contador continua
-  // subindo bem depois da janela de 1 minuto ter sido renovada pelo Google,
-  // então mostrar "usado/limite" ali seria enganoso.
-  el.modelUsageLabel.textContent = isPerDay
-    ? `Solicitações hoje · ${usage.label}`
-    : `Solicitações · ${usage.label}`;
-  if (usage.quota_limit && isPerDay) {
-    el.modelUsageValue.textContent = `${usage.requests_used.toLocaleString("pt-BR")} / ${usage.quota_limit.toLocaleString("pt-BR")}`;
-  } else if (usage.quota_limit && isPerMinute) {
-    el.modelUsageValue.textContent = `${usage.requests_used.toLocaleString("pt-BR")} (limite: ${usage.quota_limit}/min)`;
-  } else {
-    el.modelUsageValue.textContent = usage.requests_used.toLocaleString("pt-BR");
-  }
-  el.modelUsageStat.classList.remove("hidden");
-  el.modelUsageStat.classList.toggle("token-usage__stat--warning", usage.limit_reached);
-  el.tokenUsageCard.classList.remove("hidden");
-
-  if (usage.limit_reached) {
-    if (isPerDay) {
-      el.modelUsageNote.textContent = "Limite diário de solicitações deste modelo atingido. Troque de modelo ou aguarde o próximo dia.";
-    } else if (isPerMinute) {
-      el.modelUsageNote.textContent = `Limite de ${usage.quota_limit} solicitações por minuto deste modelo atingido agora. Aguarde cerca de 1 minuto ou troque de modelo.`;
-    } else {
-      el.modelUsageNote.textContent = "Limite de solicitações deste modelo atingido. Troque de modelo ou aguarde alguns instantes.";
-    }
-    el.modelUsageNote.classList.remove("hidden");
-    el.modelUsageNote.classList.add("token-usage__note--warning");
-  } else {
-    el.modelUsageNote.classList.add("hidden");
-    el.modelUsageNote.classList.remove("token-usage__note--warning");
-  }
-}
-
-async function loadGlobalTokenUsage() {
-  try {
-    const response = await fetch("/api/token-usage");
-    if (!response.ok) return;
-    const data = await response.json().catch(() => null);
-    if (data && typeof data.global_tokens_spent === "number") {
-      updateGlobalTokenUsageIndicator(data.global_tokens_spent);
-    }
-  } catch {
-    // Sem conexão ou servidor indisponível: mantém o indicador oculto.
-  }
-}
-
-function updateGlobalTokenUsageIndicator(globalTokensSpent) {
-  el.tokenUsageGlobalValue.textContent = globalTokensSpent.toLocaleString("pt-BR");
+  el.modelUsageLabel.textContent = `Solicitações hoje · ${usage.label}`;
+  el.modelUsageValue.textContent = formatUsage(usage.requests_used, requestLimit);
+  el.modelTokensLabel.textContent = `Tokens hoje · ${usage.label}`;
+  el.modelTokensValue.textContent = formatUsage(usage.tokens_used, tokenLimit);
+  el.modelUsageStat.classList.toggle("token-usage__stat--warning", requestsNear || usage.limit_reached);
+  el.modelTokensStat.classList.toggle("token-usage__stat--warning", tokensNear);
+  el.modelUsageStats.classList.remove("hidden");
   el.tokenUsageGlobal.classList.remove("hidden");
   el.tokenUsageCard.classList.remove("hidden");
+
+  const note = modelUsageNote(usage, requestsNear, tokensNear);
+  el.modelUsageNote.textContent = note;
+  el.modelUsageNote.classList.toggle("hidden", !note);
+  el.modelUsageNote.classList.toggle("token-usage__note--warning", Boolean(note));
+}
+
+function formatUsage(used, limit) {
+  const usedLabel = (used || 0).toLocaleString("pt-BR");
+  return limit > 0 ? `${usedLabel} / ${limit.toLocaleString("pt-BR")}` : usedLabel;
+}
+
+function modelUsageNote(usage, requestsNear, tokensNear) {
+  if (usage.daily_limit_reached) {
+    return "Limite diário deste modelo atingido. Troque de modelo ou tente novamente amanhã.";
+  }
+  if (usage.limit_reached) {
+    // O próprio Google avisou (erro 429) qual cota deste modelo estourou.
+    const quotaId = usage.quota_id?.toLowerCase() || "";
+    if (quotaId.includes("minute")) {
+      return `Limite de ${usage.quota_limit} solicitações por minuto deste modelo atingido agora. Aguarde cerca de 1 minuto ou troque de modelo.`;
+    }
+    if (quotaId.includes("day")) {
+      return `Limite diário do Google para este modelo atingido (${usage.quota_limit} solicitações). Troque de modelo ou aguarde o próximo dia.`;
+    }
+    return "Limite de solicitações deste modelo atingido. Troque de modelo ou aguarde alguns instantes.";
+  }
+  if (requestsNear || tokensNear) {
+    return "Este modelo já usou mais de 80% do limite de hoje.";
+  }
+  return "";
+}
+
+function loadLastUsageByModel() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAST_USAGE_KEY) || "{}");
+    state.lastUsageByModel = parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    state.lastUsageByModel = {};
+  }
+}
+
+function persistLastUsageByModel() {
+  try {
+    localStorage.setItem(LAST_USAGE_KEY, JSON.stringify(state.lastUsageByModel));
+  } catch {
+    // Sem acesso ao localStorage: vale só para esta sessão.
+  }
 }
 
 /* Modos e categorias */
@@ -302,6 +315,34 @@ function updateContextUsageIndicator() {
 function formatCompactNumber(value) {
   if (value < 1000) return String(value);
   return `${(value / 1000).toFixed(1).replace(".0", "").replace(".", ",")}k`;
+}
+
+function recordModelTokenUsage(entry) {
+  if (!entry.model || typeof entry.tokens_spent !== "number" || typeof entry.tokens_available !== "number") {
+    return;
+  }
+  state.lastUsageByModel[entry.model] = {
+    tokens_spent: entry.tokens_spent,
+    tokens_prompt: entry.tokens_prompt,
+    tokens_available: entry.tokens_available,
+  };
+  persistLastUsageByModel();
+  if (entry.model === state.selectedModel) renderSelectedModelTokenCard();
+}
+
+function renderSelectedModelTokenCard() {
+  const entry = state.lastUsageByModel[state.selectedModel];
+  if (!entry) {
+    el.tokenUsageSpent.textContent = "—";
+    el.tokenUsageAvailable.textContent = "—";
+    el.tokenUsageBarFill.style.width = "0%";
+    el.tokenUsageBarFill.classList.remove("token-usage__bar-fill--warning");
+    el.tokenUsageBar.setAttribute("aria-valuenow", "0");
+    el.tokenUsageNote.textContent = "Nenhuma mensagem enviada com este modelo ainda.";
+    el.tokenUsageNote.classList.remove("token-usage__note--warning");
+    return;
+  }
+  updateTokenUsageCard(entry);
 }
 
 function updateTokenUsageCard(entry) {
@@ -498,6 +539,7 @@ function normalizeEntry(value) {
     tokens_thinking: typeof value.tokens_thinking === "number" ? value.tokens_thinking : null,
     truncated: value.truncated === true,
     tokens_available: typeof value.tokens_available === "number" ? value.tokens_available : null,
+    model: typeof value.model === "string" ? value.model : null,
   };
 }
 
@@ -677,10 +719,11 @@ async function handleSubmit() {
       conversation_id: state.mode === "conversation" ? state.currentConversationId : null,
     });
     if (!entry) throw new Error("A resposta recebida está incompleta.");
-    updateTokenUsageCard(entry);
-    if (typeof data.global_tokens_spent === "number") {
-      updateGlobalTokenUsageIndicator(data.global_tokens_spent);
+    if (data.model_usage && typeof data.model_usage.id === "string") {
+      state.modelUsage[data.model_usage.id] = data.model_usage;
+      renderModelUsage();
     }
+    recordModelTokenUsage(entry);
     if (entry.category !== state.selectedCategory) {
       // O usuário trocou de tarefa enquanto a resposta ainda carregava: só o histórico recebe o resultado.
       addHistoryEntry(entry);
