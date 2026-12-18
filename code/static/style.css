@@ -1452,3 +1452,9 @@ a:focus-visible {
 [data-theme="dark"] .history-item__mode {
   background: #262335;
 }
+
+.error-card__retry {
+  display: block;
+  margin-top: 4px;
+  font-weight: 700;
+}

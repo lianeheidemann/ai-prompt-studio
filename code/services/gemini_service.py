@@ -249,7 +249,7 @@ def _parse_quota_violation(raw_details: str) -> tuple[str, int] | None:
 
 def _quota_error(quota_violation: tuple[str, int] | None) -> GeminiServiceError:
     return GeminiServiceError(
-        "O limite temporário do serviço de IA foi atingido. Tente novamente em alguns instantes.",
+        "O limite do serviço de IA para este modelo foi atingido.",
         code="ai_quota_exceeded",
         status_code=503,
         quota_id=quota_violation[0] if quota_violation else None,

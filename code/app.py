@@ -60,7 +60,8 @@ _daily_budget = {"day": None, "requests": 0, "tokens": 0}
 
 
 def _reset_daily_budget_if_needed() -> None:
-    today = date.today()
+    # Vira o dia junto com os limites dos modelos e as cotas diárias do Google.
+    today = _quota_day()
     if _daily_budget["day"] != today:
         _daily_budget.update(day=today, requests=0, tokens=0)
 
@@ -121,6 +122,23 @@ _model_stats: dict[str, dict] = {
 
 def _quota_day() -> date:
     return datetime.now(_QUOTA_TIMEZONE).date()
+
+
+def _next_quota_reset() -> datetime:
+    """Próxima meia-noite do Pacífico (quando os limites diários zeram), em UTC."""
+    next_day = _quota_day() + timedelta(days=1)
+    midnight = datetime(next_day.year, next_day.month, next_day.day, tzinfo=_QUOTA_TIMEZONE)
+    return midnight.astimezone(timezone.utc)
+
+
+def _quota_retry_at(quota_id: str | None) -> datetime | None:
+    """Quando a cota informada pelo Google (erro 429) deve liberar de novo."""
+    quota = (quota_id or "").lower()
+    if "minute" in quota:
+        return datetime.now(timezone.utc) + timedelta(seconds=60)
+    if "day" in quota:
+        return _next_quota_reset()
+    return None
 
 
 def _reset_model_day_if_needed(stats: dict) -> None:
@@ -184,6 +202,7 @@ def _model_usage_entry(model_id: str, label: str) -> dict:
         "quota_id": stats["quota_id"],
         "quota_limit": stats["quota_limit"],
         "limit_reached": stats["limit_reached"],
+        "resets_at": _iso_utc(_next_quota_reset()),
     }
 
 
@@ -200,8 +219,20 @@ def _model_usage_for(model: str) -> dict:
         return _model_usage_entry(model, Config.ALLOWED_GEMINI_MODELS[model])
 
 
-def _error(message: str, code: str, status: int, **headers):
-    response = jsonify({"error": message, "code": code})
+def _iso_utc(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _error(message: str, code: str, status: int, *, retry_at: datetime | None = None, **headers):
+    body = {"error": message, "code": code}
+    if retry_at is not None:
+        # Informa quando o limite libera; o navegador mostra no fuso de quem usa.
+        body["retry_at"] = _iso_utc(retry_at)
+        headers.setdefault(
+            "Retry_After",
+            max(1, math.ceil((retry_at - datetime.now(timezone.utc)).total_seconds())),
+        )
+    response = jsonify(body)
     for name, value in headers.items():
         response.headers[name.replace("_", "-")] = str(value)
     return response, status
@@ -331,10 +362,11 @@ def generate():
     retry_after = _check_rate_limit()
     if retry_after is not None:
         return _error(
-            f"Muitas solicitações em pouco tempo. Tente novamente em {retry_after} segundos.",
+            "Muitas solicitações em pouco tempo.",
             "rate_limit_exceeded",
             429,
             Retry_After=retry_after,
+            retry_at=datetime.now(timezone.utc) + timedelta(seconds=retry_after),
         )
 
     if not request.is_json:
@@ -392,17 +424,19 @@ def generate():
 
     if not _reserve_daily_request():
         return _error(
-            "O limite diário de uso do serviço de IA foi atingido. Tente novamente amanhã.",
+            "O limite diário de uso do serviço de IA foi atingido.",
             "daily_budget_exceeded",
             503,
+            retry_at=_next_quota_reset(),
         )
 
     if not _reserve_model_request(model):
         return _error(
             f"O limite diário do {Config.ALLOWED_GEMINI_MODELS[model]} foi atingido. "
-            "Troque de modelo ou tente novamente amanhã.",
+            "Enquanto isso, você pode usar o outro modelo.",
             "model_daily_limit_reached",
             503,
+            retry_at=_next_quota_reset(),
         )
 
     try:
@@ -419,7 +453,8 @@ def generate():
             _record_model_quota_hit(model, exc.quota_id, exc.quota_limit)
         # Tokens cobrados sem resposta utilizável também entram na conta.
         _record_tokens(exc.total_tokens, model)
-        return _error(exc.public_message, exc.code, exc.status_code)
+        retry_at = _quota_retry_at(exc.quota_id) if exc.code == "ai_quota_exceeded" else None
+        return _error(exc.public_message, exc.code, exc.status_code, retry_at=retry_at)
     except Exception:
         logger.exception("Erro inesperado ao gerar resposta")
         return _error("Ocorreu um erro inesperado. Tente novamente.", "internal_error", 500)
