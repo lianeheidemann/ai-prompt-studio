@@ -29,3 +29,13 @@ services:
         value: "500"
       - key: DAILY_TOKEN_BUDGET
         value: "3000000"
+      # Limite diário de cada modelo (todos os usuários); 0 desativa.
+      # Copie os valores do plano do projeto em aistudio.google.com/rate-limit.
+      - key: GEMINI_FLASH_DAILY_REQUESTS
+        value: "0"
+      - key: GEMINI_FLASH_DAILY_TOKENS
+        value: "0"
+      - key: GEMINI_FLASH_LITE_DAILY_REQUESTS
+        value: "0"
+      - key: GEMINI_FLASH_LITE_DAILY_TOKENS
+        value: "0"

@@ -24,6 +24,21 @@ class Config:
         "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
     }
 
+    # Limite diário de cada modelo, somando todos os usuários; 0 desativa.
+    # Use os valores do plano do projeto em aistudio.google.com/rate-limit:
+    # o Google não publica esses números na documentação e eles valem por
+    # projeto. Os contadores zeram à meia-noite do Pacífico, como o RPD do Google.
+    MODEL_DAILY_LIMITS: dict[str, dict[str, int]] = {
+        "gemini-3.6-flash": {
+            "requests": int(os.getenv("GEMINI_FLASH_DAILY_REQUESTS", "0")),
+            "tokens": int(os.getenv("GEMINI_FLASH_DAILY_TOKENS", "0")),
+        },
+        "gemini-3.5-flash-lite": {
+            "requests": int(os.getenv("GEMINI_FLASH_LITE_DAILY_REQUESTS", "0")),
+            "tokens": int(os.getenv("GEMINI_FLASH_LITE_DAILY_TOKENS", "0")),
+        },
+    }
+
     # Teto global de tokens de saída (inclui raciocínio). Cada categoria tem
     # o próprio limite em services/gemini_service.py; vale o menor dos dois.
     # 0 desativa o teto global e mantém só o limite da categoria.

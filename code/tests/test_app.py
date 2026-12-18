@@ -30,6 +30,11 @@ class AppTestCase(unittest.TestCase):
         )
         webapp._rate_limit_entries.clear()
         webapp._daily_budget.update(day=None, requests=0, tokens=0)
+        webapp.app.config["MODEL_DAILY_LIMITS"] = {
+            model_id: {"requests": 0, "tokens": 0} for model_id in webapp.Config.ALLOWED_GEMINI_MODELS
+        }
+        for stats in webapp._model_stats.values():
+            stats.update(day=None, requests_used=0, tokens_used=0, quota_id=None, quota_limit=None, limit_reached=False)
         self.client = webapp.app.test_client()
 
     def test_page_and_asset_are_available(self):
@@ -287,6 +292,64 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertEqual(webapp._global_tokens_spent, before + 77)
         self.assertEqual(webapp._daily_budget["tokens"], 77)
+
+    def _usage(self, model):
+        models = self.client.get("/api/model-usage").get_json()["models"]
+        return next(item for item in models if item["id"] == model)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
+    def test_usage_is_counted_only_for_the_model_used(self, _mocked_generate):
+        response = self.client.post("/api/generate", json={
+            "prompt": "Oi", "category": "resumir", "model": "gemini-3.5-flash-lite",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["model_usage"]["tokens_used"], 60)
+        lite = self._usage("gemini-3.5-flash-lite")
+        flash = self._usage("gemini-3.6-flash")
+        self.assertEqual((lite["requests_used"], lite["tokens_used"]), (1, 60))
+        self.assertEqual((flash["requests_used"], flash["tokens_used"]), (0, 0))
+        self.assertEqual(lite["daily_request_limit"], 0)
+
+    def test_billed_tokens_without_answer_count_for_the_model(self):
+        error = gemini_service.GeminiServiceError("vazio", code="ai_empty_response", status_code=502, total_tokens=33)
+        with patch.object(webapp, "generate_response", side_effect=error):
+            self.client.post("/api/generate", json={"prompt": "Oi", "category": "resumir", "model": "gemini-3.6-flash"})
+        self.assertEqual(self._usage("gemini-3.6-flash")["tokens_used"], 33)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
+    def test_model_request_limit_blocks_before_calling_only_that_model(self, mocked_generate):
+        webapp.app.config["MODEL_DAILY_LIMITS"]["gemini-3.6-flash"]["requests"] = 1
+        flash = {"prompt": "Oi", "category": "resumir", "model": "gemini-3.6-flash"}
+        self.assertEqual(self.client.post("/api/generate", json=flash).status_code, 200)
+        blocked = self.client.post("/api/generate", json=flash)
+        self.assertEqual(blocked.status_code, 503)
+        self.assertEqual(blocked.get_json()["code"], "model_daily_limit_reached")
+        self.assertEqual(mocked_generate.call_count, 1)
+        self.assertTrue(self._usage("gemini-3.6-flash")["daily_limit_reached"])
+
+        lite = {**flash, "model": "gemini-3.5-flash-lite"}
+        self.assertEqual(self.client.post("/api/generate", json=lite).status_code, 200)
+        self.assertEqual(mocked_generate.call_count, 2)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
+    def test_model_token_limit_blocks_before_calling_the_model(self, mocked_generate):
+        webapp.app.config["MODEL_DAILY_LIMITS"]["gemini-3.5-flash-lite"]["tokens"] = 50
+        payload = {"prompt": "Oi", "category": "resumir", "model": "gemini-3.5-flash-lite"}
+        self.assertEqual(self.client.post("/api/generate", json=payload).status_code, 200)
+        blocked = self.client.post("/api/generate", json=payload)
+        self.assertEqual(blocked.get_json()["code"], "model_daily_limit_reached")
+        self.assertEqual(mocked_generate.call_count, 1)
+
+    @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
+    def test_model_usage_resets_on_a_new_pacific_day(self, _mocked_generate):
+        from datetime import date
+        payload = {"prompt": "Oi", "category": "resumir", "model": "gemini-3.6-flash"}
+        with patch.object(webapp, "_quota_day", return_value=date(2026, 12, 18)):
+            self.client.post("/api/generate", json=payload)
+            self.assertEqual(self._usage("gemini-3.6-flash")["tokens_used"], 60)
+        with patch.object(webapp, "_quota_day", return_value=date(2026, 12, 19)):
+            usage = self._usage("gemini-3.6-flash")
+        self.assertEqual((usage["requests_used"], usage["tokens_used"]), (0, 0))
 
     @patch.object(webapp, "generate_response", return_value=_result("Resposta", total=60))
     def test_daily_token_budget_blocks_before_calling_the_model(self, mocked_generate):

@@ -1,7 +1,7 @@
 """Rotas HTTP stateless do AI Prompt Studio."""
 
 from collections import defaultdict, deque
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
 import math
 from pathlib import Path
@@ -79,32 +79,83 @@ def _reserve_daily_request() -> bool:
         return True
 
 
-def _record_tokens(amount: int | None) -> int | None:
-    """Soma tokens cobrados ao contador global e ao teto diário."""
+def _record_tokens(amount: int | None, model: str | None = None) -> int | None:
+    """Soma tokens cobrados ao contador global, ao teto diário e ao modelo usado."""
     if amount is None:
         return None
     with _daily_budget_lock:
         _reset_daily_budget_if_needed()
         _daily_budget["tokens"] += amount
+    if model in _model_stats:
+        with _model_stats_lock:
+            stats = _model_stats[model]
+            _reset_model_day_if_needed(stats)
+            stats["tokens_used"] += amount
     return _add_global_tokens(amount)
 
 
-# Uso por modelo desde que o processo subiu: quantas solicitações tiveram
-# sucesso e, quando a própria API já avisou (erro 429), qual é a cota real
-# excedida. Assim como o contador de tokens acima, é em memória e global a
-# todos os usuários — a cota do Gemini é por projeto/chave, não por pessoa.
+# Uso de cada modelo no dia, somando todos os usuários: solicitações, tokens e,
+# quando a própria API já avisou (erro 429), qual é a cota real excedida. Em
+# memória e por processo, como os contadores acima. O dia vira à meia-noite do
+# Pacífico, quando o Google zera as cotas diárias (RPD).
+try:
+    from zoneinfo import ZoneInfo
+
+    _QUOTA_TIMEZONE = ZoneInfo("America/Los_Angeles")
+except Exception:  # sem base de fusos no sistema: aproxima pelo horário padrão
+    _QUOTA_TIMEZONE = timezone(timedelta(hours=-8))
+
 _model_stats_lock = Lock()
 _model_stats: dict[str, dict] = {
-    model_id: {"requests_used": 0, "quota_id": None, "quota_limit": None, "limit_reached": False}
+    model_id: {
+        "day": None,
+        "requests_used": 0,
+        "tokens_used": 0,
+        "quota_id": None,
+        "quota_limit": None,
+        "limit_reached": False,
+    }
     for model_id in Config.ALLOWED_GEMINI_MODELS
 }
 
 
-def _record_model_success(model: str) -> None:
+def _quota_day() -> date:
+    return datetime.now(_QUOTA_TIMEZONE).date()
+
+
+def _reset_model_day_if_needed(stats: dict) -> None:
+    today = _quota_day()
+    if stats["day"] != today:
+        stats.update(day=today, requests_used=0, tokens_used=0, limit_reached=False)
+
+
+def _model_daily_limits(model: str) -> dict[str, int]:
+    limits = app.config["MODEL_DAILY_LIMITS"].get(model, {})
+    return {"requests": int(limits.get("requests", 0)), "tokens": int(limits.get("tokens", 0))}
+
+
+def _model_daily_limit_reached(stats: dict, limits: dict[str, int]) -> bool:
+    return (
+        (limits["requests"] > 0 and stats["requests_used"] >= limits["requests"])
+        or (limits["tokens"] > 0 and stats["tokens_used"] >= limits["tokens"])
+    )
+
+
+def _reserve_model_request(model: str) -> bool:
+    """Reserva uma solicitação no limite diário do modelo; False quando ele foi atingido."""
+    limits = _model_daily_limits(model)
     with _model_stats_lock:
         stats = _model_stats[model]
+        _reset_model_day_if_needed(stats)
+        if _model_daily_limit_reached(stats, limits):
+            return False
         stats["requests_used"] += 1
-        stats["limit_reached"] = False
+        return True
+
+
+def _record_model_success(model: str) -> None:
+    with _model_stats_lock:
+        _model_stats[model]["limit_reached"] = False
 
 
 def _record_model_quota_hit(model: str, quota_id: str | None, quota_limit: int | None) -> None:
@@ -117,12 +168,36 @@ def _record_model_quota_hit(model: str, quota_id: str | None, quota_limit: int |
         stats["limit_reached"] = True
 
 
+def _model_usage_entry(model_id: str, label: str) -> dict:
+    """Uso do modelo no dia. Chame com _model_stats_lock adquirido."""
+    stats = _model_stats[model_id]
+    _reset_model_day_if_needed(stats)
+    limits = _model_daily_limits(model_id)
+    return {
+        "id": model_id,
+        "label": label,
+        "requests_used": stats["requests_used"],
+        "tokens_used": stats["tokens_used"],
+        "daily_request_limit": limits["requests"],
+        "daily_token_limit": limits["tokens"],
+        "daily_limit_reached": _model_daily_limit_reached(stats, limits),
+        "quota_id": stats["quota_id"],
+        "quota_limit": stats["quota_limit"],
+        "limit_reached": stats["limit_reached"],
+    }
+
+
 def _model_usage_snapshot() -> list[dict]:
     with _model_stats_lock:
         return [
-            {"id": model_id, "label": label, **_model_stats[model_id]}
+            _model_usage_entry(model_id, label)
             for model_id, label in Config.ALLOWED_GEMINI_MODELS.items()
         ]
+
+
+def _model_usage_for(model: str) -> dict:
+    with _model_stats_lock:
+        return _model_usage_entry(model, Config.ALLOWED_GEMINI_MODELS[model])
 
 
 def _error(message: str, code: str, status: int, **headers):
@@ -322,6 +397,14 @@ def generate():
             503,
         )
 
+    if not _reserve_model_request(model):
+        return _error(
+            f"O limite diário do {Config.ALLOWED_GEMINI_MODELS[model]} foi atingido. "
+            "Troque de modelo ou tente novamente amanhã.",
+            "model_daily_limit_reached",
+            503,
+        )
+
     try:
         result = generate_response(
             prompt=prompt,
@@ -335,7 +418,7 @@ def generate():
         if exc.code == "ai_quota_exceeded":
             _record_model_quota_hit(model, exc.quota_id, exc.quota_limit)
         # Tokens cobrados sem resposta utilizável também entram na conta.
-        _record_tokens(exc.total_tokens)
+        _record_tokens(exc.total_tokens, model)
         return _error(exc.public_message, exc.code, exc.status_code)
     except Exception:
         logger.exception("Erro inesperado ao gerar resposta")
@@ -349,7 +432,7 @@ def generate():
         max(int(app.config["GEMINI_MAX_CONTEXT_TOKENS"]) - result.prompt_tokens, 0)
         if result.prompt_tokens is not None else None
     )
-    global_tokens_spent = _record_tokens(result.total_tokens)
+    global_tokens_spent = _record_tokens(result.total_tokens, model)
 
     return jsonify({
         "id": str(uuid4()),
@@ -371,6 +454,7 @@ def generate():
         "global_tokens_spent": global_tokens_spent,
         "model": model,
         "model_label": Config.ALLOWED_GEMINI_MODELS[model],
+        "model_usage": _model_usage_for(model),
     }), 200
 
 

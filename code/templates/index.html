@@ -284,7 +284,7 @@
           <span class="material-symbols-outlined">data_usage</span>
           <div>
             <h2 class="token-usage__title">Uso de tokens</h2>
-            <p class="token-usage__subtitle">Consumo da última mensagem enviada</p>
+            <p class="token-usage__subtitle">Do modelo escolhido abaixo da caixa de texto</p>
           </div>
         </div>
         <div class="token-usage__stats">
@@ -309,14 +309,20 @@
           <div id="token-usage-bar-fill" class="token-usage__bar-fill"></div>
         </div>
         <p id="token-usage-note" class="token-usage__note"></p>
-        <div id="model-usage-stat" class="token-usage__stat hidden">
-          <span class="token-usage__stat-label" id="model-usage-label">Solicitações hoje</span>
-          <strong id="model-usage-value" class="token-usage__stat-value">—</strong>
+        <div id="model-usage-stats" class="token-usage__stats hidden">
+          <div id="model-usage-stat" class="token-usage__stat">
+            <span class="token-usage__stat-label" id="model-usage-label">Solicitações hoje</span>
+            <strong id="model-usage-value" class="token-usage__stat-value">—</strong>
+          </div>
+          <div id="model-tokens-stat" class="token-usage__stat">
+            <span class="token-usage__stat-label" id="model-tokens-label">Tokens hoje</span>
+            <strong id="model-tokens-value" class="token-usage__stat-value">—</strong>
+          </div>
         </div>
         <p id="model-usage-note" class="token-usage__note hidden"></p>
         <p id="token-usage-global" class="token-usage__global hidden">
           <span class="material-symbols-outlined" aria-hidden="true">public</span>
-          <span id="token-usage-global-value">—</span> tokens consumidos por todos os usuários desde que o servidor foi iniciado
+          <span id="token-usage-global-text">Contagem de hoje de todos os usuários. Zera à meia-noite do horário do Pacífico.</span>
         </p>
       </section>
 
