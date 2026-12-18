@@ -70,7 +70,7 @@ Todas as variáveis estão comentadas no `.env.example`. As principais:
 | Variável | Padrão | Finalidade |
 |---|---|---|
 | `GEMINI_API_KEY` | — | Chave da API do Gemini (obrigatória) |
-| `GEMINI_MODEL` | gemini-3.5-flash | Modelo padrão; precisa ser um dos dois oferecidos |
+| `GEMINI_MODEL` | gemini-3.6-flash | Modelo padrão; precisa ser um dos dois oferecidos |
 | `GEMINI_MAX_OUTPUT_TOKENS` | 0 | Teto global de tokens por resposta; 0 mantém o teto de cada fluxo |
 | `GEMINI_REDUCE_THINKING` | True | Raciocínio reduzido nos fluxos simples |
 | `GEMINI_TIMEOUT_SECONDS` | 60 | Tempo máximo por chamada ao Gemini |

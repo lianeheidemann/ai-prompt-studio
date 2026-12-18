@@ -334,7 +334,7 @@ def _fake_response(text="Resposta", *, finish_reason="STOP", thoughts=None, tota
 
 
 class GeminiServiceTestCase(unittest.TestCase):
-    def _run(self, responses, category="resumir", model="gemini-3.5-flash", **kwargs):
+    def _run(self, responses, category="resumir", model="gemini-3.6-flash", **kwargs):
         calls = []
         queue = list(responses)
 
@@ -362,7 +362,9 @@ class GeminiServiceTestCase(unittest.TestCase):
         self.assertIsNone(calls[0]["config"].thinking_config)
 
     def test_older_models_use_thinking_budget(self):
-        _, calls = self._run([_fake_response()], model="gemini-flash-lite-latest")
+        older_models = {**gemini_service.Config.ALLOWED_GEMINI_MODELS, "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite"}
+        with patch.object(gemini_service.Config, "ALLOWED_GEMINI_MODELS", older_models):
+            _, calls = self._run([_fake_response()], model="gemini-2.5-flash-lite")
         self.assertEqual(calls[0]["config"].thinking_config.thinking_budget, 0)
 
     def test_global_output_cap_wins_when_lower(self):
