@@ -33,6 +33,7 @@ const el = {
   modelTokensLabel: document.getElementById("model-tokens-label"),
   modelTokensValue: document.getElementById("model-tokens-value"),
   modelUsageLabel: document.getElementById("model-usage-label"),
+  tokenUsageModel: document.getElementById("token-usage-model"),
   modelUsageValue: document.getElementById("model-usage-value"),
   modelUsageNote: document.getElementById("model-usage-note"),
   conversationToolbar: document.getElementById("conversation-toolbar"),
@@ -164,6 +165,9 @@ function applySelectedModel() {
     option.classList.toggle("model-option--active", active);
     option.setAttribute("aria-checked", String(active));
   });
+  // O nome do modelo aparece só no título do cartão de uso de tokens.
+  const activeOption = el.modelOptions.find((option) => option.dataset.model === state.selectedModel);
+  if (el.tokenUsageModel) el.tokenUsageModel.textContent = activeOption ? activeOption.textContent.trim() : "";
 }
 
 function readStoredModel() {
@@ -204,9 +208,9 @@ function renderModelUsage() {
   const requestsNear = requestLimit > 0 && usage.requests_used >= requestLimit * 0.8;
   const tokensNear = tokenLimit > 0 && usage.tokens_used >= tokenLimit * 0.8;
 
-  el.modelUsageLabel.textContent = `Solicitações hoje · ${usage.label}`;
+  el.modelUsageLabel.textContent = "Solicitações hoje";
   el.modelUsageValue.textContent = formatUsage(usage.requests_used, requestLimit);
-  el.modelTokensLabel.textContent = `Tokens hoje · ${usage.label}`;
+  el.modelTokensLabel.textContent = "Tokens hoje";
   el.modelTokensValue.textContent = formatUsage(usage.tokens_used, tokenLimit);
   el.modelUsageStat.classList.toggle("token-usage__stat--warning", requestsNear || usage.limit_reached);
   el.modelTokensStat.classList.toggle("token-usage__stat--warning", tokensNear);

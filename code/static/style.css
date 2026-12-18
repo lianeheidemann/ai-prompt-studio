@@ -368,6 +368,12 @@ body {
   letter-spacing: -0.1px;
 }
 
+.token-usage__model {
+  margin-left: 6px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
 .token-usage__subtitle {
   margin: 2.4px 0 0;
   color: var(--text-secondary);
