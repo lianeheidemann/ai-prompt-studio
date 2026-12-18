@@ -56,7 +56,7 @@ All variables are listed with comments in `.env.example`. The main ones:
 | Variable | Default | Purpose |
 |---|---|---|
 | `GEMINI_API_KEY` | — | Gemini API key (required) |
-| `GEMINI_MODEL` | gemini-3.6-flash | Default model; must be one of the two offered |
+| `GEMINI_MODEL` | gemini-3.5-flash-lite | Default model; must be one of the two offered |
 | `GEMINI_MAX_OUTPUT_TOKENS` | 0 | Global cap on tokens per response; 0 keeps each workflow's own cap |
 | `GEMINI_REDUCE_THINKING` | True | Lighter reasoning for simple workflows |
 | `GEMINI_TIMEOUT_SECONDS` | 60 | Max time per Gemini call |
