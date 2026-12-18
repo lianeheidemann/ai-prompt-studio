@@ -22,3 +22,10 @@ services:
         value: "1"
       - key: GEMINI_TIMEOUT_SECONDS
         value: "60"
+      # Teto diário somando todos os usuários, para que a chave pública não
+      # seja drenada. Zera à meia-noite (UTC no Render) e ao reiniciar.
+      # Uma requisição custa no máximo ~24 mil tokens (entrada + saída).
+      - key: DAILY_REQUEST_BUDGET
+        value: "500"
+      - key: DAILY_TOKEN_BUDGET
+        value: "3000000"
