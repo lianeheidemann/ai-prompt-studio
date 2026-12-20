@@ -15,7 +15,7 @@
 
 **Live demo:** [ai-prompt-studio-av25.onrender.com](https://ai-prompt-studio-av25.onrender.com)
 
-A lightweight web workspace for AI-assisted tasks with Google Gemini. The interface is in Portuguese (pt-BR) only.
+Responsive web app built to explore LLM integration, token consumption, prompt engineering, and conversational AI costs using Python, Flask, and the Gemini API.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/interface/interface-dark.jpg">
