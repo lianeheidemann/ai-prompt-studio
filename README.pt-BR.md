@@ -19,7 +19,7 @@
 
 **Demonstração:** [ai-prompt-studio-av25.onrender.com](https://ai-prompt-studio-av25.onrender.com)
 
-Um ambiente web leve para tarefas assistidas por IA com o Google Gemini. A interface está disponível somente em português (pt-BR).
+Aplicação web responsiva criada para explorar a integração de LLMs, o consumo de tokens, a engenharia de prompts e os custos de aplicações conversacionais, utilizando Python, Flask e API Gemini.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/interface/interface-dark.jpg">
