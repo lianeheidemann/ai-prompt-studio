@@ -4,7 +4,6 @@
 
  <h1>AI Prompt Studio<br></h1>
  
- <img width="180" src="assets/badge/in-development-animated-v3.svg"><br>
  <img width="450" src="assets/badge/ia-prompt-studio-badges-v5.png">
  <img src="assets/github-animated-divider-v3.svg" width="100%" alt="Animated divider">
  
